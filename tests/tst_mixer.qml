@@ -87,6 +87,33 @@ TestCase {
         verify(M.isBrowser("Firefox"))
         verify(!M.isBrowser("spotify"))
     }
+    // --- #7: polish follow-ups ---
+    function test_isBrowser_esr_and_spaced_app_name() {
+        verify(M.isBrowser("firefox-esr"))
+        verify(M.isBrowser("Google Chrome"))
+    }
+    function test_subtitle_browser_count_by_app_name() {
+        var g = M.buildGroups([rec({ id: 1, appName: "Google Chrome", mediaName: "a" }),
+                               rec({ id: 2, appName: "Google Chrome", mediaName: "b" })], M.newOrderState())
+        compare(g[0].subtitle, "2 tabs playing")
+    }
+    function test_labels_trimmed_and_collapsed() {
+        compare(M.streamLabel(rec({ mediaName: "  lofi beats \n— YouTube  " }), 0), "lofi beats — YouTube")
+        var g = M.buildGroups([rec({ id: 1, binary: "firefox", mediaName: "\tlofi  beats " })], M.newOrderState())
+        compare(g[0].subtitle, "lofi beats")
+    }
+    function test_stream_n_when_every_stream_repeats_app_name() {
+        var g = M.buildGroups([rec({ id: 1, binary: "spotify", appName: "Spotify", mediaName: "Spotify" }),
+                               rec({ id: 2, binary: "spotify", appName: "Spotify", mediaName: "spotify " })],
+                              M.newOrderState())
+        compare(g[0].streams.map(function (s) { return s.label }), ["Stream 1", "Stream 2"])
+    }
+    function test_real_labels_kept_when_one_stream_is_meaningful() {
+        var g = M.buildGroups([rec({ id: 1, binary: "firefox", appName: "Firefox", mediaName: "Firefox" }),
+                               rec({ id: 2, binary: "firefox", appName: "Firefox", mediaName: "lofi" })],
+                              M.newOrderState())
+        compare(g[0].streams.map(function (s) { return s.label }), ["Firefox", "lofi"])
+    }
     function test_showFoldout_per_layout() {
         var one = { streams: [{ meaningful: true }] }, oneGeneric = { streams: [{ meaningful: false }] }
         var two = { streams: [{ meaningful: false }, { meaningful: false }] }
