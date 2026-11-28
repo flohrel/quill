@@ -110,6 +110,18 @@ Singleton {
         // "rows" (MacMix-style single lines). Edit + reload to switch.
         readonly property string layout: "cards"
     }
+    readonly property QtObject media: QtObject {   // Media pill + popup (#24)
+        readonly property int pillMaxWidth: 300
+        readonly property int pillMinWidth: 140      // less room than this: the pill hides
+        readonly property int pillArtSize: 24
+        readonly property int popupWidth: 340
+        readonly property int artSize: 96            // expanded row
+        readonly property int rowArtSize: 36         // compact rows
+        readonly property int maxVisibleRows: 4      // popup list scrolls past this
+        // A resume within this long after a pause isn't a new start, so a
+        // browser's track-change bounce can't steal the pill (services/media.js).
+        readonly property int restartDebounceMs: 2000
+    }
     readonly property QtObject wifi: QtObject {
         readonly property int popupWidth: 330
         readonly property int padding: 16

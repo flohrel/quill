@@ -61,9 +61,27 @@ PanelWindow {
             screen: bar.modelData
         }
         ClockPill {
+            id: clock
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
             controller: overlay
+        }
+        // Now-playing pill (#24), right of the clock. Its room runs up to the
+        // leftmost visible right-hand pill; list every right-hand pill here.
+        readonly property var rightPills: [tray, controls]
+        readonly property real rightEdge: rightPills
+            .filter(p => p.visible && p.width > 0)
+            .reduce((m, p) => Math.min(m, p.x), width)
+        Loader {
+            id: mediaLoader
+            active: Config.modules.media
+            anchors.left: clock.right
+            anchors.leftMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            sourceComponent: MediaPill {
+                controller: overlay
+                room: strip.rightEdge - (clock.x + clock.width) - 16
+            }
         }
         ControlsPill {
             id: controls
