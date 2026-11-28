@@ -105,6 +105,11 @@ PanelWindow {
     NetworkPopup         { controller: overlay; barScreen: bar.modelData }
     BluetoothPopup       { controller: overlay; barScreen: bar.modelData }
     BatteryPopup         { controller: overlay; barScreen: bar.modelData }
+    // Media popup (#24), only when the media pill exists.
+    LazyLoader {
+        active: Config.modules.media
+        MediaPopup { controller: overlay; barScreen: bar.modelData; anchorX: strip.x + mediaLoader.x }
+    }
     // Outside-click dismissal for the tray context menu (which is a popup of
     // the bar itself, not a fullscreen window like the surfaces above).
     TrayCatcher          { controller: overlay; barScreen: bar.modelData }

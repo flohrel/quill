@@ -36,4 +36,14 @@ TestCase {
         c.close()
         compare(c.active, "")
     }
+    // The media popup (#24) sits under the center pill: it must not push the
+    // notification stack down like a right-column panel.
+    function test_media_is_not_a_right_panel() {
+        c.open("controlcenter")
+        c.rightPanelBottom = 120
+        c.toggle("media")
+        compare(c.active, "media")
+        compare(c.rightPanelBottom, 0)
+        compare(c.rightPanels.indexOf("media"), -1)
+    }
 }
