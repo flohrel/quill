@@ -24,6 +24,9 @@ notification daemon, themed Gruvbox Material.
   power menu (sleep, restart, shut down, log out) with keyboard shortcuts.
 - **Per-app volume mixer:** one card per app, per-tab/stream sliders, mute
   buttons, and two layouts (`cards` or compact `rows`).
+- **Media:** a now-playing pill next to the clock (art, title · artist,
+  play/pause, next) for every MPRIS player; click it for a stack of all
+  players — one expanded with seek and times, the rest compact.
 - **Notification daemon:** popup cards with a countdown, actions, duplicate
   collapsing and do-not-disturb (with a bar indicator).
 - Event-driven services (D-Bus, udev, NetworkManager, PipeWire) — no polling
@@ -78,7 +81,8 @@ quill's daemon off.
 
 Everything lives in [`config/Config.qml`](config/Config.qml): geometry,
 timeouts, and options such as `mixer.layout` (`"cards"` | `"rows"`),
-`notifications.countdown` (`"bar"` | `"border"` | `"none"`), workspace
+`notifications.countdown` (`"bar"` | `"border"` | `"none"`), the media
+pill's `media.*` sizes (or `modules.media: false` to turn it off), workspace
 glyphs and tray click routing. Colors are in
 [`config/GruvboxMaterial.qml`](config/GruvboxMaterial.qml). Edit, and
 Quickshell hot-reloads.
