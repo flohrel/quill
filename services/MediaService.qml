@@ -20,7 +20,11 @@ Singleton {
     readonly property var _records: _live.map(p => ({ key: p.dbusName, playing: p.isPlaying }))
 
     function _observe() {
-        Md.observe(_state, _records, Date.now(), Config.media.restartDebounceMs)
+        // Built here, not read from the `_records` binding: a handler can run
+        // before that binding re-evaluates, and a stale `playing` would miss
+        // a start.
+        const records = _live.map(p => ({ key: p.dbusName, playing: p.isPlaying }))
+        Md.observe(_state, records, Date.now(), Config.media.restartDebounceMs)
         _rev++
     }
     on_LiveChanged: _observe()

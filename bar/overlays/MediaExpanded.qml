@@ -11,16 +11,19 @@ import "../../services/media.js" as Md
 Item {
     id: root
     property var player
+    // True only while the popup window is shown. A hidden PanelWindow
+    // doesn't reliably hide its items, so `visible` alone can't gate the poll.
+    property bool live: false
     readonly property real len: player ? player.length : 0
     readonly property real pos: player ? player.position : 0
     readonly property bool seekable: !!player && player.canSeek && Md.hasLength(len)
     implicitHeight: Config.media.artSize
 
     // MPRIS doesn't push position while playing; re-read it once a second,
-    // only while this row is on screen.
+    // only while the popup is open.
     Timer {
         interval: 1000; repeat: true
-        running: root.visible && !!root.player && root.player.isPlaying
+        running: root.live && !!root.player && root.player.isPlaying
         onTriggered: root.player.positionChanged()
     }
 

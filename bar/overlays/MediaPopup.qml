@@ -113,7 +113,10 @@ PanelWindow {
                     sourceComponent: entry.pkey === overlay.shownKey ? expandedComp : compactComp
                     Component {
                         id: expandedComp
-                        MediaExpanded { player: overlay.playerFor(entry.pkey) }
+                        MediaExpanded {
+                            player: overlay.playerFor(entry.pkey)
+                            live: overlay.visible
+                        }
                     }
                     Component {
                         id: compactComp
