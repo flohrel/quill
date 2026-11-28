@@ -109,6 +109,12 @@ session. Two rails:
   (`MixerService.setStreamVolume`, `AudioService.setVolume`), not the views.
 - `//@ pragma UseQApplication` (needed for DBusMenu/tray menus) requires a
   full qs process restart, not a hot reload.
+- Media (#24): `MediaService` is the only `Quickshell.Services.Mpris`
+  importer; views bind to `players` / `current`. "Current" = the most recent
+  start, with a 2 s debounce so a browser's track-change `isPlaying` bounce
+  can't steal it (pure `services/media.js`). Position isn't pushed by MPRIS:
+  the popup's expanded row emits `positionChanged()` once a second, only
+  while visible and playing.
 - Airplane mode: `AirplaneService` exposes `qs ipc call airplane toggle`;
   bind it to a key in niri.
 - Notifications: quill takes `org.freedesktop.Notifications` when the name
