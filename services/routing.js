@@ -86,6 +86,20 @@ function defaultOutput(devices) {
 
 function newPinState() { return { pinned: {}, absent: {} } }
 
+// The pw-metadata argv for one op (#26). A pin writes the sink's
+// object.serial typed Spa:Id: WirePlumber links by name or serial, but its
+// stream-state only remembers a target given as a serial, and a remembered
+// target is restored on node-added, before the stream first links. Written
+// as a name, new streams start on the default until quill re-pins them.
+// `serial` "" (sink not known) falls back to the name. An unpin deletes the
+// key, which also clears the remembered target.
+function metadataArgs(op, serial) {
+    if (op.op !== "pin") return ["pw-metadata", "-d", String(op.id), "target.object"]
+    return serial
+        ? ["pw-metadata", String(op.id), "target.object", String(serial), "Spa:Id"]
+        : ["pw-metadata", String(op.id), "target.object", op.device]
+}
+
 // Which pw-metadata ops bring the streams in line with the table.
 //  - no route: unpin anything that may carry a target;
 //  - device missing: keep the target (WirePlumber plays the stream on the
