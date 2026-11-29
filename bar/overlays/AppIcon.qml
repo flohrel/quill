@@ -14,6 +14,10 @@ Item {
     width: Config.mixer.iconSize
     height: Config.mixer.iconSize
     opacity: muted ? 0.45 : 1
+    // `group` is a fresh object on every volume change; a string property
+    // only notifies when its value changes, so the icon lookups below re-run
+    // when the candidates do, not on every volume tick (#7).
+    readonly property string candSig: group ? group.iconCandidates.join("\n") : ""
 
     Image {
         id: img
@@ -25,7 +29,7 @@ Item {
         // (#71). Reading the entry count makes the binding re-run on load.
         source: {
             void DesktopEntries.applications.values.length
-            const cands = root.group ? root.group.iconCandidates : []
+            const cands = root.candSig === "" ? [] : root.candSig.split("\n")
             for (let i = 0; i < cands.length; i++) {
                 const p = Quickshell.iconPath(cands[i], true)
                 if (p) return p

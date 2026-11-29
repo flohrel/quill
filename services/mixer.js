@@ -81,18 +81,24 @@ function displayName(rec) {
 }
 
 // Browsers get "N tabs playing" as a multi-stream subtitle (#72); keys are
-// lower-cased with any packaging "-bin" suffix stripped before matching.
-var BROWSERS = ["librewolf", "firefox", "chromium", "chrome", "google-chrome", "brave"]
+// lower-cased, spaces turned into dashes (an app-name key like "Google
+// Chrome") and any packaging "-bin" suffix stripped before matching.
+var BROWSERS = ["librewolf", "firefox", "firefox-esr", "chromium", "chrome", "google-chrome", "brave"]
 
 function isBrowser(key) {
-    return BROWSERS.indexOf(String(key).toLowerCase().replace(/-bin$/, "")) >= 0
+    var k = String(key).trim().toLowerCase().replace(/\s+/g, "-").replace(/-bin$/, "")
+    return BROWSERS.indexOf(k) >= 0
 }
 
-// The label streamLabel would pick (media name, else description), or "" if
-// it would fall back to "Stream N".
+// Labels are single-line: whitespace runs (newlines, tabs) collapse to one
+// space and the ends are trimmed (#7).
+function _clean(label) { return String(label).replace(/\s+/g, " ").trim() }
+
+// The label streamLabel would pick (media name, else description), cleaned,
+// or "" if it would fall back to "Stream N".
 function _realLabel(rec) {
-    if (rec.mediaName && !_generic(rec.mediaName)) return rec.mediaName
-    if (rec.description && !_generic(rec.description)) return rec.description
+    if (rec.mediaName && !_generic(rec.mediaName)) return _clean(rec.mediaName)
+    if (rec.description && !_generic(rec.description)) return _clean(rec.description)
     return ""
 }
 
@@ -200,6 +206,10 @@ function buildGroups(records, state, now) {
             return { id: s.id, label: streamLabel(s, idx), meaningful: isMeaningfulLabel(s, name),
                      volume: s.volume, muted: s.muted }
         })
+        // Every stream just repeats the app's name ("Spotify", "Spotify"):
+        // number them instead (#7).
+        if (streams.length > 1 && streams.every(function (s) { return !s.meaningful }))
+            streams.forEach(function (s, idx) { s.label = "Stream " + (idx + 1) })
         out.push({ key: key, name: name, subtitle: subtitleFor(key, streams), iconName: icon,
                    iconCandidates: cands, streams: streams,
                    routable: isRoutableSource(keySource(recs[0])),
