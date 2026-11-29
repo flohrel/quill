@@ -170,4 +170,20 @@ TestCase {
         compare(R.defaultOutput([dev(spk, "Speaker", true)]), "")
         compare(R.defaultOutput([]), "")
     }
+
+    // #26: pins carry the sink's object.serial as Spa:Id, the only form
+    // WirePlumber's stream-state remembers (and restores before the first
+    // link); the node name is a fallback when the serial isn't known.
+    function test_metadataArgs_pin_by_serial() {
+        compare(R.metadataArgs({ op: "pin", id: 79, uid: "9", device: spk }, "1803"),
+                ["pw-metadata", "79", "target.object", "1803", "Spa:Id"])
+    }
+    function test_metadataArgs_pin_falls_back_to_name() {
+        compare(R.metadataArgs({ op: "pin", id: 79, uid: "9", device: spk }, ""),
+                ["pw-metadata", "79", "target.object", spk])
+    }
+    function test_metadataArgs_unpin_deletes_key() {
+        compare(R.metadataArgs({ op: "unpin", id: 79, uid: "9" }, "1803"),
+                ["pw-metadata", "-d", "79", "target.object"])
+    }
 }

@@ -14,7 +14,9 @@ import "routing.js" as R
 // writeStream().
 // Per-app output routing (#20): a route table (routing.js) persisted in
 // ~/.local/state/quill/routes.json; streams of a routed app are pinned with
-// `pw-metadata <id> target.object <node.name>`. While a pinned device is
+// `pw-metadata <id> target.object <sink serial> Spa:Id` (R.metadataArgs).
+// The serial form lets WirePlumber remember the target and route the app's
+// next new stream before it first links (#26). While a pinned device is
 // away WirePlumber plays the app on the default; it moves back on return.
 Singleton {
     id: root
@@ -171,9 +173,7 @@ Singleton {
         }
         if (!op) return
         _current = op
-        pinProc.command = op.op === "pin"
-            ? ["pw-metadata", String(op.id), "target.object", op.device]
-            : ["pw-metadata", "-d", String(op.id), "target.object"]
+        pinProc.command = R.metadataArgs(op, op.op === "pin" ? AudioService.outputSerial(op.device) : "")
         pinProc.running = true
     }
     Process {

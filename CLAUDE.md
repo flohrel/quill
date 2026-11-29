@@ -102,6 +102,12 @@ session. Two rails:
   binding loop). UI binds only to `MixerService`. `groups` is a fresh array
   on every volume change, so list models use a key-signature string, not
   the array (a new array recreates delegates and kills an in-progress drag).
+- Per-app output routing pins `target.object` as the sink's
+  **`object.serial` typed `Spa:Id`**, never its node name
+  (`R.metadataArgs`). WirePlumber links either form, but its stream-state
+  only remembers a serial; a remembered target is restored before the
+  stream's first link, so new streams of a routed app never start on the
+  default. A name pin plays the first ~200 ms on the default (#26).
 - Mixer look: `Config.mixer.layout` `"cards"` (default) | `"rows"`;
   `MixerPage` picks `AppCard`/`AppRow` per entry through a `Loader`, both
   with the same `group`/`expanded`/`toggleExpanded` interface. Dragging any

@@ -101,6 +101,11 @@ Singleton {
     function _outputNode(name) {
         return deviceNodes.find(n => _hasVolume(n) && _str(n.name) === name && AD.isOutput(toRecord(n))) || null
     }
+    // The output's object.serial, "" if unknown — for MixerService's pins (#26).
+    function outputSerial(name) {
+        const n = deviceNodes.find(n => _str(n.name) === name && AD.isOutput(toRecord(n)))
+        return n && n.properties ? _str(n.properties["object.serial"]) : ""
+    }
     function setOutputVolume(name, v) {
         const n = _outputNode(name)
         if (n) n.audio.volume = Math.max(0, Math.min(1, v))
