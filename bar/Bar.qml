@@ -27,6 +27,16 @@ PanelWindow {
     // starts on first reference, so reference it here.
     readonly property bool _volumeLayersLive: VolumeService.masterLevel >= 0
 
+    // `qs ipc call power toggle`: the power overlay on the targeted output.
+    // Referencing the singleton here also starts it, so the IPC target is live
+    // from launch.
+    Connections {
+        target: PowerMenuService
+        function onToggleRequested(screenName) {
+            if (screenName === bar.modelData.name) overlay.toggle("power")
+        }
+    }
+
     // Caffeine: while CaffeineService.active, hold an idle inhibitor on this
     // always-visible bar surface. niri then reports the seat inhibited and stops
     // its ext-idle-notify-v1 stream, so swayidle's dim/lock/power-off timeouts
