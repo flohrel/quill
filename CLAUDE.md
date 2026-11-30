@@ -6,15 +6,6 @@ git-ignored `CLAUDE.local.md` next to this file.
 
 ## Layout
 
-- `bar/` — `Bar.qml` (the panel), `OverlayController.qml` (popup open/dismiss
-  state), `pills/` (bar widgets), `overlays/` (popups: wifi, bluetooth,
-  battery, power, …), `notifications/` (popup cards).
-- `services/` — singleton services (`NetworkService`, `BluetoothService`,
-  `BatteryService`, …) plus pure-logic `.js` helpers (`nmcli.js`,
-  `bluetooth.js`, `power.js`, `mixer.js`, `notifications.js`) that the tests
-  exercise directly.
-- `config/` — `Theme.qml`, `GruvboxMaterial.qml` palette, `Config.qml`.
-- `lib/format.js` — shared formatting helpers.
 - `tests/` — QtTest suites (`tst_*.qml`). Logic lives in the pure QML/JS
   layer precisely so these run without Quickshell or a compositor.
 - `vendor/qml-niri` — C++ QML plugin for Niri IPC (git submodule). Build with
@@ -86,9 +77,11 @@ session. Two rails:
   `services/RadioLatch.qml` (see `tests/tst_radio_latch.qml`).
 - Bluetooth pairing: Quickshell 0.3.x (checked 0.3.2) has no BlueZ `Agent1`, so native
   `pair()` creates keyless bonds that fail A2DP with
-  `br-connection-key-missing`. `BluetoothService.pair()` shells out to a
-  one-shot `bluetoothctl --timeout 30 pair`, then sets `trusted = true` and
-  connects. Re-resolve the device by address after pairing.
+  `br-connection-key-missing`. `BluetoothService.pair()` asserts
+  `adapter.pairable` (off = No Bonding, no stored key), then runs one shell
+  chain: `timeout 30 bluetoothctl pair && bluetoothctl trust && timeout 30
+  bluetoothctl connect` — coreutils `timeout`, not `bluetoothctl --timeout`
+  (which lingers the full duration after success).
 - Idle inhibition (caffeine): native `Quickshell.Wayland.IdleInhibitor`
   anchored to the bar PanelWindow, bound to `CaffeineService.active`. Niri
   inhibits `ext-idle-notify-v1` for any scanned-out inhibiting surface, which
@@ -108,10 +101,7 @@ session. Two rails:
   only remembers a serial; a remembered target is restored before the
   stream's first link, so new streams of a routed app never start on the
   default. A name pin plays the first ~200 ms on the default (#26).
-- Mixer look: `Config.mixer.layout` `"cards"` (default) | `"rows"`;
-  `MixerPage` picks `AppCard`/`AppRow` per entry through a `Loader`, both
-  with the same `group`/`expanded`/`toggleExpanded` interface. Dragging any
-  slider unmutes it — that lives in the service setters
+- Mixer: dragging any slider unmutes it — that lives in the service setters
   (`MixerService.setStreamVolume`, `AudioService.setVolume`), not the views.
 - `//@ pragma UseQApplication` (needed for DBusMenu/tray menus) requires a
   full qs process restart, not a hot reload.
@@ -121,8 +111,6 @@ session. Two rails:
   can't steal it (pure `services/media.js`). Position isn't pushed by MPRIS:
   the popup's expanded row emits `positionChanged()` once a second, only
   while visible and playing.
-- Airplane mode: `AirplaneService` exposes `qs ipc call airplane toggle`;
-  bind it to a key in niri.
 - Notifications: quill takes `org.freedesktop.Notifications` when the name
   is free. If another daemon owns it, quill logs a warning and leaves it
   alone (`N.reclaimAction` never kills anything).
