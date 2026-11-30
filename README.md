@@ -69,6 +69,7 @@ act twice.
 binds {
     Mod+Shift+A { spawn "qs" "ipc" "-p" "/path/to/quill" "call" "airplane" "toggle"; }
     Mod+N    { spawn "qs" "ipc" "-p" "/path/to/quill" "call" "notifications" "toggleDnd"; }
+    Mod+Escape { spawn "qs" "ipc" "-p" "/path/to/quill" "call" "power" "toggle"; }
 }
 ```
 
