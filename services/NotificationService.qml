@@ -178,7 +178,9 @@ Singleton {
     function _markUnseen(id) { persist.unseenIds = N.pushId(root._plain(persist.unseenIds), id) }
 
     // Expire the oldest history-only entries over Config.notifications.historyMax.
-    // Popups and critical ones are never evicted.
+    // Popups and critical ones are never evicted. Runs after a recorded arrival
+    // and after popups retire (timeout, panel open). Never call it from inside
+    // a loop over `order`: an eviction closes a notification (_forget).
     function _enforceCap() {
         var ids = root._plain(persist.historyIds)
         var prot = root.order.slice()
@@ -206,6 +208,8 @@ Singleton {
                 var n = root.byId(ids[i])
                 if (n && !n.transient) root._retire(ids[i])
             }
+            // Retired popups are no longer protected from the cap.
+            root._enforceCap()
         } else if (tr === "closed") {
             persist.unseenIds = []
         }
@@ -434,13 +438,18 @@ Singleton {
                 N.tickingIds(root.order, Config.notifications.maxVisible, root._transientHeld),
                 root._hovered, interval)
             root.remaining = res.remaining
+            var retired = false
             for (var i = 0; i < res.expired.length; i++) {
                 var id = res.expired[i]
                 var n = root.byId(id)
                 if (!n) continue
                 if (N.timeoutOutcome(n.transient === true) === "expire") root.expire(id)
-                else root._retire(id)
+                else { root._retire(id); retired = true }
             }
+            // A burst can exceed the cap while its queued popups are all
+            // protected; re-check once they retire (after the loop: evictions
+            // close notifications and mutate `order`).
+            if (retired) root._enforceCap()
         }
     }
 
