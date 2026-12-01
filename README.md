@@ -73,6 +73,19 @@ binds {
 }
 ```
 
+Volume keys: `wpctl set-volume @DEFAULT_AUDIO_SINK@` changes the default
+output's own level (the row under the mixer's master), not the master. To
+make the keys move the master slider, bind them to quill's master; the
+`|| wpctl …` fallback keeps them working when quill isn't running.
+
+```kdl
+binds {
+    XF86AudioRaiseVolume allow-when-locked=true { spawn "sh" "-c" "qs ipc -p /path/to/quill call audio masterStep 0.05 || wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn "sh" "-c" "qs ipc -p /path/to/quill call audio masterStep -0.05 || wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"; }
+    XF86AudioMute        allow-when-locked=true { spawn "sh" "-c" "qs ipc -p /path/to/quill call audio toggleMasterMute || wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"; }
+}
+```
+
 quill becomes your notification daemon when `org.freedesktop.Notifications`
 is free. If another daemon already owns it, quill leaves it alone and logs a
 warning; set `notifications.enabled: false` in `config/Config.qml` to turn
