@@ -1,11 +1,10 @@
 import QtQuick
 import qs.config      // qmllint disable import
 import qs.services    // qmllint disable import
-import ".."
 import "../../services/media.js" as Md
 
-// Now-playing pill right of the clock (#24): art · title · artist ·
-// play/pause · next, for MediaService.current. Art or text toggles the
+// Now-playing pill right of the clock (#24): title · artist ·
+// play/pause · next, for MediaService.current. The text toggles the
 // media popup; the buttons act directly. `room` is the free space up to the
 // right-hand pills (Bar.qml): too little and the pill hides.
 Rectangle {
@@ -22,20 +21,10 @@ Rectangle {
     radius: Config.shape.pillRadius
     color: Theme.surface
 
-    MediaArt {
-        id: art
-        anchors.left: parent.left
-        anchors.leftMargin: 7
-        anchors.verticalCenter: parent.verticalCenter
-        size: Config.media.pillArtSize
-        badge: false
-        player: pill.player
-    }
-
     // Title first, then " · artist" in what's left; the title elides last.
     Item {
         id: label
-        anchors.left: art.right; anchors.leftMargin: 8
+        anchors.left: parent.left; anchors.leftMargin: Config.shape.pillPaddingH
         anchors.right: buttons.left; anchors.rightMargin: 10
         anchors.verticalCenter: parent.verticalCenter
         height: titleText.implicitHeight
@@ -59,7 +48,7 @@ Rectangle {
         }
     }
 
-    MouseArea {   // art + text: toggle the popup
+    MouseArea {   // text: toggle the popup
         anchors.left: parent.left
         anchors.right: buttons.left
         anchors.top: parent.top; anchors.bottom: parent.bottom

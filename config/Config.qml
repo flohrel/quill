@@ -113,7 +113,6 @@ Singleton {
     readonly property QtObject media: QtObject {   // Media pill + popup (#24)
         readonly property int pillMaxWidth: 300
         readonly property int pillMinWidth: 140      // less room than this: the pill hides
-        readonly property int pillArtSize: 24
         readonly property int popupWidth: 340
         readonly property int artSize: 96            // expanded row
         readonly property int rowArtSize: 36         // compact rows
