@@ -18,30 +18,37 @@ Rectangle {
         anchors.centerIn: parent
         spacing: Config.shape.iconSpacing
 
-        Item {  // do-not-disturb: bell-off glyph + held-notification badge
-            id: dndItem
+        Item {  // notifications bell: DND state + unseen badge, opens the history
+            id: bell
             anchors.verticalCenter: parent.verticalCenter
-            visible: NotificationService.dndAvailable && NotificationService.dnd
-            implicitWidth: dndRow.implicitWidth
-            implicitHeight: dndRow.implicitHeight
+            visible: NotificationService.dndAvailable
+            implicitWidth: bellRow.implicitWidth
+            implicitHeight: bellRow.implicitHeight
+            readonly property color tint: (pill.controller && pill.controller.active === "history")
+                                          ? Theme.accent : Theme.foreground
             Row {
-                id: dndRow
+                id: bellRow
                 anchors.centerIn: parent
                 spacing: 2
-                Text {
+                Text {  // bell-off while DND is on, else bell
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "\u{F009B}"
+                    text: NotificationService.dnd ? "\u{F009B}" : "\u{F009A}"
                     font.family: "Symbols Nerd Font"
                     font.pixelSize: Config.shape.iconSize
-                    color: Theme.foreground
+                    color: bell.tint
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: NotificationService.heldCount > 0
-                    text: NotificationService.heldCount
+                    visible: NotificationService.badge > 0
+                    text: NotificationService.badge
                     font.pixelSize: 12
                     color: Theme.accent
                 }
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: if (pill.controller) pill.controller.toggle("history")
             }
         }
         Item {  // battery: glyph + percentage; always visible when a battery is present

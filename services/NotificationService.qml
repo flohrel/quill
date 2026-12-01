@@ -3,7 +3,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Notifications
-import qs.config   // qmllint disable import
+import qs.config     // qmllint disable import
+import qs.services   // qmllint disable import
 import "notifications.js" as N
 
 // quill's notification daemon (#14). Owns org.freedesktop.Notifications while
@@ -20,26 +21,41 @@ import "notifications.js" as N
 // is just: probe the owner, retry briefly while the name is free, give up
 // (with a warning) if another daemon holds it.
 // Config.notifications.enabled=false turns quill's daemon off entirely.
+//
+// History (#4) is a second view of the same live notifications, not a copy.
+// A notification is a popup (card + countdown), history-only ("retired": open,
+// no card) or gone (closed, _forget ran). A popup's timeout RETIRES it: the
+// card leaves but the notification stays open on D-Bus, so its actions still
+// work from the history panel. Only transient ones (OSDs) are expire()d on
+// timeout, and they never enter the history. Every open non-transient id is
+// listed in the history (historyIds/historyTimes, newest first), popups
+// included; the cap (Config.notifications.historyMax) expires the oldest
+// history-only ones.
 Singleton {
     id: root
 
-    // DND state that must survive a hot reload (#15 review I3). On a reload the
+    // State that must survive a hot reload (#15 review I3, #4). On a reload the
     // server re-emits live notifications into the new generation's singleton;
-    // without this, dnd fell back to false and held ones popped as cards.
+    // without this, dnd fell back to false and history-only ones re-popped.
     // Quickshell 0.3.2 (src/core/persistentprops.cpp, reload.cpp, generation.cpp):
     // the old values are copied in during the generation's reload phase, which
     // runs before NotificationServer re-emits (PostReloadHook, after the old
     // generation is destroyed). A Singleton is a Scope (ReloadPropagator) and
     // matches its direct children to the old generation's BY INDEX, not by
     // reloadableId, so keep this the FIRST child object. Survives reloads only:
-    // a full qs restart starts fresh (DND stays session-only, as specced).
-    // heldIds is a list<int> (not a JS map) so no JS value crosses engines.
+    // a full qs restart starts fresh (DND and history stay session-only).
+    // Plain lists (parallel arrays), not JS maps, so no JS value crosses engines.
     PersistentProperties {
         id: persist
         reloadableId: "notificationsDnd"
         property bool dnd: false
-        property int heldCount: 0
-        property list<int> heldIds: []
+        // History-only ids: a re-emitted one comes back without a card.
+        property list<int> retiredIds: []
+        // Every open non-transient id, newest first, with its arrival time (ms).
+        property list<int> historyIds: []
+        property list<real> historyTimes: []
+        // Arrived since the panel was last opened (bell badge, row dots).
+        property list<int> unseenIds: []
     }
 
     // Live popup ids, newest first (N.pushId / N.removeId).
@@ -48,7 +64,7 @@ Singleton {
     // daemon is disabled in Config, or reclaim gave up.
     readonly property bool fallbackActive: !Config.notifications.enabled || root._gaveUp
     property bool _gaveUp: false
-    // DND toggle/indicator are shown only while quill is (or may be) the daemon.
+    // DND toggle and the bell are shown only while quill is (or may be) the daemon.
     readonly property bool dndAvailable: N.dndAvailable(Config.notifications.enabled, root._gaveUp)
     readonly property bool serverUp: serverLoader.status === Loader.Ready && serverLoader.item !== null
 
@@ -69,50 +85,142 @@ Singleton {
 
     // Duplicate collapse (#65): id -> N.dupKey, and id -> copies folded into
     // its card (absent = 1). An exact repeat of a live notification takes
-    // over the older one's card (which is expire()d), re-topped, with ×N.
+    // over the older one (which is expire()d), re-topped, with ×N.
     property var _keys: ({})
     property var count: ({})
     function repeatCount(id) { return root.count[id] || 1 }
     function _keyOf(n) { return N.dupKey(n.appName, n.summary, n.body, N.urgencyName(n.urgency)) }
     function _setKey(id, key) { var k = Object.assign({}, root._keys); k[id] = key; root._keys = k }
 
+    // A persisted list<…> as a plain JS array (the N helpers concat/filter).
+    function _plain(a) { var r = []; for (var i = 0; i < a.length; i++) r.push(a[i]); return r }
+
     // Do-not-disturb (#15), session-only. While on, non-critical notifications
-    // are held: tracked and counted down (so they expire normally) but never
-    // shown. Turning it off does not replay them. A held one stays held unless
-    // it is replaced in place with an urgency that now pops (then it gets a card).
+    // don't pop: they go straight to the history (unseen, on the bell badge).
+    // Turning it off does not replay them; the badge is the cue.
     property alias dnd: persist.dnd
-    // Notifications held during this DND session. Deliberately not decremented
-    // when a held one expires or closes; reset by turning DND off.
-    property alias heldCount: persist.heldCount
-    // Held ids as an id -> true map (for N.tickingIds / lookups).
-    readonly property var _held: {
-        var h = {}, a = persist.heldIds
+    function setDnd(on) { root.dnd = on }
+    function toggleDnd() { root.setDnd(!root.dnd) }
+
+    // History-only ids as an id -> true map (lookups).
+    readonly property var _retired: {
+        var h = {}, a = persist.retiredIds
         for (var i = 0; i < a.length; i++) h[a[i]] = true
         return h
     }
-    function _isHeld(id) { return root._held[id] === true }
-    function _hold(id) {
-        if (root._isHeld(id)) return
-        var a = [], cur = persist.heldIds
-        for (var i = 0; i < cur.length; i++) a.push(cur[i])
-        a.push(id)
-        persist.heldIds = a
+    function _isRetired(id) { return root._retired[id] === true }
+    function _unretire(id) {
+        if (!root._isRetired(id)) return
+        persist.retiredIds = root._plain(persist.retiredIds).filter(function (x) { return x !== id })
     }
-    function _unhold(id) {
-        if (!root._isHeld(id)) return
-        var a = [], cur = persist.heldIds
-        for (var i = 0; i < cur.length; i++) if (cur[i] !== id) a.push(cur[i])
-        persist.heldIds = a
+    // Popup (or new arrival) -> history-only: the card leaves, the notification
+    // stays open (never expire()d here).
+    function _retire(id) {
+        root.order = N.removeId(root.order, id)
+        for (var i = 0; i < root.popupModel.count; i++) {
+            if (root.popupModel.get(i).nid === id) { root.popupModel.remove(i); break }
+        }
+        var t = Object.assign({}, root._timeouts); delete t[id]; root._timeouts = t
+        var r = Object.assign({}, root.remaining); delete r[id]; root.remaining = r
+        // A hovered card that retires must not leave its id paused.
+        root.setHovered(id, false)
+        if (!root._isRetired(id)) {
+            var a = root._plain(persist.retiredIds); a.push(id); persist.retiredIds = a
+        }
     }
-    function setDnd(on) {
-        root.dnd = on
-        if (!on) root.heldCount = 0
+
+    // Transient notifications held back (DND) on a timer: id -> true. Not
+    // persisted: a reload re-emits them and they are held again.
+    property var _transientHeld: ({})
+
+    // ---- history (#4)
+    // Screens whose history panel is open (name -> true). Two screens act as
+    // one panel: side effects run on the transitions of historyOpen.
+    property var _historyScreens: ({})
+    readonly property bool historyOpen: Object.keys(root._historyScreens).length > 0
+
+    readonly property var unseen: root._plain(persist.unseenIds).filter(function (id) {
+        return root._byId[id] !== undefined
+    })
+    readonly property int badge: N.badgeCount(root.unseen.length, root.historyOpen)
+
+    // Open history entries only (a persisted id whose notification closed
+    // during a reload is skipped).
+    readonly property var historyGroups: {
+        var ids = persist.historyIds, times = persist.historyTimes, e = []
+        for (var i = 0; i < ids.length; i++) {
+            var n = root._byId[ids[i]]
+            if (!n) continue
+            e.push({ id: ids[i], app: N.groupKey(n.appName, n.desktopEntry),
+                     time: times[i], critical: root.urgency(ids[i]) === "critical" })
+        }
+        return N.groupHistory(e)
     }
-    function toggleDnd() { root.setDnd(!root.dnd) }
+    readonly property int historyCount: {
+        var ids = persist.historyIds, c = 0
+        for (var i = 0; i < ids.length; i++) if (root._byId[ids[i]] !== undefined) c++
+        return c
+    }
+
+    signal historyToggleRequested(string screenName)
+
+    function arrivedAt(id) {
+        var i = root._plain(persist.historyIds).indexOf(id)
+        return i === -1 ? 0 : persist.historyTimes[i]
+    }
+    function isUnseen(id) { return root._plain(persist.unseenIds).indexOf(id) !== -1 }
+
+    function _bump(id) {
+        var h = N.bumpEntry(root._plain(persist.historyIds), root._plain(persist.historyTimes), id, Date.now())
+        persist.historyIds = h.ids
+        persist.historyTimes = h.times
+    }
+    function _markUnseen(id) { persist.unseenIds = N.pushId(root._plain(persist.unseenIds), id) }
+
+    // Expire the oldest history-only entries over Config.notifications.historyMax.
+    // Popups and critical ones are never evicted.
+    function _enforceCap() {
+        var ids = root._plain(persist.historyIds)
+        var prot = root.order.slice()
+        for (var i = 0; i < ids.length; i++)
+            if (root.urgency(ids[i]) === "critical") prot.push(ids[i])
+        var out = N.capEvictions(ids, root._plain(persist.historyTimes), prot, Config.notifications.historyMax)
+        for (var j = 0; j < out.length; j++) {
+            if (root.byId(out[j])) root.expire(out[j])
+            else root._forget(out[j])   // stale persisted id: just drop it
+        }
+    }
+
+    // Each history panel registers its screen on show and removes it on hide.
+    function setHistoryOpen(screenName, on) {
+        var was = root.historyOpen
+        var s = Object.assign({}, root._historyScreens)
+        if (on) s[screenName] = true; else delete s[screenName]
+        root._historyScreens = s
+        var tr = N.historyTransition(was, Object.keys(s).length > 0)
+        if (tr === "opened") {
+            // The list shows them already; a card under the panel would only
+            // repeat it. Transient ones (OSDs) stay up.
+            var ids = root.order.slice()
+            for (var i = 0; i < ids.length; i++) {
+                var n = root.byId(ids[i])
+                if (n && !n.transient) root._retire(ids[i])
+            }
+        } else if (tr === "closed") {
+            persist.unseenIds = []
+        }
+    }
+
+    // Same target rule as PowerMenuService: the focused output, else the first.
+    function toggleHistory() {
+        root.historyToggleRequested(N.popupScreen(NiriService.focusedOutput,
+                                                  Quickshell.screens.map(s => s.name)))
+    }
 
     IpcHandler {
         target: "notifications"
         function toggleDnd(): void { root.toggleDnd() }
+        function toggleHistory(): void { root.toggleHistory() }
     }
     property int _attempts: 0
 
@@ -130,6 +238,34 @@ Singleton {
             if (acts[i].identifier === "default") { acts[i].invoke(); return }
         }
         n.dismiss()
+    }
+
+    // A history row's button. A non-resident notification closes on use; if
+    // Quickshell didn't close it by itself, dismiss it (spec: builder to verify).
+    function invokeAction(id, identifier) {
+        var n = byId(id)
+        if (!n) return
+        var resident = n.resident
+        var acts = n.actions
+        for (var i = 0; i < acts.length; i++) {
+            if (acts[i].identifier !== identifier) continue
+            acts[i].invoke()
+            if (!resident && root.byId(id)) n.dismiss()
+            return
+        }
+    }
+    function dismissGroup(app) {
+        var g = root.historyGroups
+        for (var i = 0; i < g.length; i++) {
+            if (g[i].app !== app) continue
+            var ids = g[i].ids.slice()
+            for (var j = 0; j < ids.length; j++) root.dismiss(ids[j])
+            return
+        }
+    }
+    function clearAll() {
+        var ids = root._plain(persist.historyIds)
+        for (var i = 0; i < ids.length; i++) root.dismiss(ids[i])
     }
 
     // A card reports hover so the shared countdown pauses for that id.
@@ -151,6 +287,16 @@ Singleton {
         root.remaining = r
     }
 
+    function _pushPopup(id) {
+        root.order = N.pushId(root.order, id)
+        root.popupModel.insert(0, { nid: id })
+    }
+    function _holdTransient(id, urg, n) {
+        // Held ones have no card, so they always expire (N.heldTimeoutMs).
+        _arm(id, N.heldTimeoutMs(urg, _timeoutFor(n)))
+        var h = Object.assign({}, root._transientHeld); h[id] = true; root._transientHeld = h
+    }
+
     function _onNotification(n) {
         n.tracked = true
         var id = n.id
@@ -161,16 +307,21 @@ Singleton {
         m[id] = n
         root._byId = m
         var urg = N.urgencyName(n.urgency)
+        var transient = n.transient === true
+        // Known = re-emitted after a hot reload: restore it, never collapse it.
+        var known = root._plain(persist.historyIds).indexOf(id) !== -1
+        var pops = N.popGate(urg, root.dnd, root.historyOpen, transient)
+        var plan = N.arrivalPlan(known, root._isRetired(id), pops, transient)
         var key = _keyOf(n)
-        var old = root._isHeld(id) ? -1 : N.findDuplicate(root._keys, key, id)
+        var old = known ? -1 : N.findDuplicate(root._keys, key, id)
         _setKey(id, key)
         if (old !== -1) {
             // Takeover (#65). All state moves to the new id BEFORE the old
             // copy is expired: its `closed` may fire synchronously, and its
             // _forget only touches entries still keyed by `old`.
-            var plan = N.planCollapse(root._isHeld(old), N.shouldPopup(urg, root.dnd))
+            var collapse = N.planCollapse(root._isRetired(old), pops)
             var c = Object.assign({}, root.count); c[id] = N.foldCount(root.count[old]); root.count = c
-            if (plan.pop) {
+            if (collapse.pop) {
                 _arm(id, _timeoutFor(n))
                 root.order = N.pushId(N.removeId(root.order, old), id)
                 // Re-point the old card's row at the new id (and move it to
@@ -188,25 +339,23 @@ Singleton {
                 // paused too. Its exit will clear the flag under the new id
                 // (the card's notifId is already the new one), so no freeze.
                 if (root._hovered[old]) root.setHovered(id, true)
+            } else if (transient) {
+                // A held transient keeps its timer: it never enters the history.
+                _holdTransient(id, urg, n)
             } else {
-                _arm(id, N.heldTimeoutMs(urg, _timeoutFor(n)))
-                root._hold(id)
-                if (plan.countHeld) root.heldCount++
+                root._retire(id)
             }
-            if (plan.unholdOld) root._unhold(old)
-        } else if (root._isHeld(id)) {
-            // Held before a hot reload (persisted set): stays held, already counted.
-            _arm(id, N.heldTimeoutMs(urg, _timeoutFor(n)))
-        } else if (N.shouldPopup(urg, root.dnd)) {
+            if (collapse.unretireOld) root._unretire(old)
+        } else if (plan.state === "popup") {
             _arm(id, _timeoutFor(n))
-            root.order = N.pushId(root.order, id)
-            root.popupModel.insert(0, { nid: id })
+            _pushPopup(id)
+        } else if (plan.state === "retired") {
+            root._retire(id)
         } else {
-            // Held ones have no card, so they always expire (N.heldTimeoutMs).
-            _arm(id, N.heldTimeoutMs(urg, _timeoutFor(n)))
-            root._hold(id)
-            root.heldCount++
+            _holdTransient(id, urg, n)
         }
+        if (plan.record) root._bump(id)
+        if (plan.unseen) root._markUnseen(id)
         // Quickshell never re-emits `notification` for a replaces_id: it updates
         // this object in place. Any changed field restarts the countdown (an OSD
         // that only changes a hint value must not expire mid-adjustment).
@@ -221,25 +370,35 @@ Singleton {
         n.actionsChanged.connect(root, refresh)
         n.closed.connect(root, function () { root._forget(id) })
         if (old !== -1) { var o = root.byId(old); if (o) o.expire() }
+        // Last: an eviction closes notifications (possibly this one, if every
+        // other entry is protected), and `closed` must already be connected.
+        if (plan.record) root._enforceCap()
     }
 
+    // An in-place update (replaces_id) is news: a history-only entry re-pops
+    // if the gate allows, and either way it moves to the top, unseen again.
     function _refresh(n) {
         var id = n.id
         if (root._byId[id] === undefined) return
         _setKey(id, _keyOf(n))   // an in-place update is not a repeat: no collapse
         var urg = N.urgencyName(n.urgency)
+        var transient = n.transient === true
         var ms = _timeoutFor(n)
-        if (root._isHeld(id) && N.shouldPopup(urg, root.dnd)) {
-            // Replaced in place into a pop-eligible urgency (critical): promote
-            // the held one to a card. heldCount is left as is.
-            root._unhold(id)
-            _arm(id, ms)
-            root.order = N.pushId(root.order, id)
-            root.popupModel.insert(0, { nid: id })
-        } else if (root._isHeld(id)) {
+        if (root._isRetired(id)) {
+            if (N.popGate(urg, root.dnd, root.historyOpen, transient)) {
+                root._unretire(id)
+                _arm(id, ms)
+                _pushPopup(id)
+            }
+            // else: stays history-only, no timer.
+        } else if (root._transientHeld[id] === true) {
             _arm(id, N.heldTimeoutMs(urg, ms))
         } else {
-            _arm(id, ms)
+            _arm(id, ms)   // a popup: restart its countdown
+        }
+        if (!transient) {
+            root._bump(id)
+            root._markUnseen(id)
         }
         root.replaced(id)
     }
@@ -254,11 +413,17 @@ Singleton {
         var r = Object.assign({}, root.remaining); delete r[id]; root.remaining = r
         var k = Object.assign({}, root._keys); delete k[id]; root._keys = k
         var c = Object.assign({}, root.count); delete c[id]; root.count = c
-        root._unhold(id)
+        var h = N.dropEntry(root._plain(persist.historyIds), root._plain(persist.historyTimes), id)
+        persist.historyIds = h.ids
+        persist.historyTimes = h.times
+        persist.unseenIds = N.removeId(root._plain(persist.unseenIds), id)
+        root._unretire(id)
+        var th = Object.assign({}, root._transientHeld); delete th[id]; root._transientHeld = th
         root.setHovered(id, false)
     }
 
-    // One shared ticker over the visible, non-hovered cards (N.tick).
+    // One shared ticker over the visible, non-hovered cards and the held
+    // transient ones (N.tick). Timeout retires a card (N.timeoutOutcome).
     Timer {
         id: ticker
         interval: 100
@@ -266,10 +431,16 @@ Singleton {
         running: Object.keys(root.remaining).length > 0
         onTriggered: {
             var res = N.tick(root.remaining,
-                N.tickingIds(root.order, Config.notifications.maxVisible, root._held),
+                N.tickingIds(root.order, Config.notifications.maxVisible, root._transientHeld),
                 root._hovered, interval)
             root.remaining = res.remaining
-            for (var i = 0; i < res.expired.length; i++) root.expire(res.expired[i])
+            for (var i = 0; i < res.expired.length; i++) {
+                var id = res.expired[i]
+                var n = root.byId(id)
+                if (!n) continue
+                if (N.timeoutOutcome(n.transient === true) === "expire") root.expire(id)
+                else root._retire(id)
+            }
         }
     }
 
@@ -284,7 +455,8 @@ Singleton {
                 bodyMarkupSupported: true
                 actionsSupported: true
                 imageSupported: true
-                persistenceSupported: false
+                // Notifications stay open in the history until acted on (#4).
+                persistenceSupported: true
                 inlineReplySupported: false
                 onNotification: n => root._onNotification(n)
             }

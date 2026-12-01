@@ -104,6 +104,7 @@ function heldTimeoutMs(urgency, resolvedMs) {
 
 // Ids the shared ticker counts down: visible cards (capped) plus every held
 // id (id -> true map; held ones have no card, so they are never hovered).
+// Since #4 only transient notifications are held on a timer.
 function tickingIds(order, cap, heldMap) {
     var ids = visibleIds(order, cap)
     for (var k in heldMap) {
@@ -225,9 +226,10 @@ function groupKey(appName, desktopEntry) {
 }
 
 // entries: {id, app, time, critical}. Groups newest first; rows newest
-// first; ties go to the higher id.
+// first; ties go to the higher id. byApp has no prototype, so an app named
+// "constructor" or "__proto__" is an ordinary key.
 function groupHistory(entries) {
-    var byApp = {}, groups = []
+    var byApp = Object.create(null), groups = []
     for (var i = 0; i < entries.length; i++) {
         var e = entries[i]
         var g = byApp[e.app]

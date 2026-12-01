@@ -159,6 +159,17 @@ TestCase {
         var g = N.groupHistory([{ id: 1, app: "P", time: 1, critical: true }, { id: 2, app: "P", time: 2, critical: false }, { id: 3, app: "Q", time: 3, critical: false }])
         verify(g[1].critical); verify(!g[0].critical)
     }
+    function test_groupHistory_prototype_safe_app_names() {
+        var g = N.groupHistory([
+            { id: 1, app: "constructor", time: 10, critical: false },
+            { id: 2, app: "__proto__", time: 20, critical: false },
+            { id: 3, app: "constructor", time: 30, critical: false },
+            { id: 4, app: "toString", time: 5, critical: false }])
+        compare(g.length, 3)
+        compare(g[0].app, "constructor"); compare(g[0].ids, [3, 1])
+        compare(g[1].app, "__proto__"); compare(g[1].ids, [2])
+        compare(g[2].app, "toString"); compare(g[2].ids, [4])
+    }
     function test_groupHistory_tie_higher_id_first() { compare(N.groupHistory([{ id: 4, app: "A", time: 5, critical: false }, { id: 9, app: "A", time: 5, critical: false }])[0].ids, [9, 4]) }
     function test_cap_under_max() { compare(N.capEvictions([2, 1], [2, 1], [], 50), []) }
     function test_cap_evicts_oldest_unprotected() { compare(N.capEvictions([5, 4, 3, 2, 1], [5, 4, 3, 2, 1], [1], 3), [2, 3]) }
