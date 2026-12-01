@@ -24,7 +24,7 @@ notification daemon, themed Gruvbox Material.
   power menu (sleep, restart, shut down, log out) with keyboard shortcuts.
 - **Per-app volume mixer:** one card per app, per-tab/stream sliders, mute
   buttons, and two layouts (`cards` or compact `rows`).
-- **Media:** a now-playing pill next to the clock (art, title · artist,
+- **Media:** a now-playing pill next to the clock (title · artist,
   play/pause, next) for every MPRIS player; click it for a stack of all
   players — one expanded with seek and times, the rest compact.
 - **Notification daemon:** popup cards with a countdown, actions, duplicate
