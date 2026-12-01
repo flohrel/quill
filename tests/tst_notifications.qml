@@ -171,9 +171,12 @@ TestCase {
         compare(g[2].app, "toString"); compare(g[2].ids, [4])
     }
     function test_groupHistory_tie_higher_id_first() { compare(N.groupHistory([{ id: 4, app: "A", time: 5, critical: false }, { id: 9, app: "A", time: 5, critical: false }])[0].ids, [9, 4]) }
-    function test_cap_under_max() { compare(N.capEvictions([2, 1], [2, 1], [], 50), []) }
-    function test_cap_evicts_oldest_unprotected() { compare(N.capEvictions([5, 4, 3, 2, 1], [5, 4, 3, 2, 1], [1], 3), [2, 3]) }
-    function test_cap_all_protected() { compare(N.capEvictions([3, 2, 1], [3, 2, 1], [1, 2, 3], 2), []) }
+    function test_cap_under_max() { compare(N.capEvictions([2, 1], [2, 1], [], 50, []), []) }
+    function test_cap_evicts_oldest_unprotected() { compare(N.capEvictions([5, 4, 3, 2, 1], [5, 4, 3, 2, 1], [1], 3, []), [2, 3]) }
+    function test_cap_all_protected() { compare(N.capEvictions([3, 2, 1], [3, 2, 1], [1, 2, 3], 2, []), []) }
+    function test_cap_stops_at_pending_popup() { compare(N.capEvictions([6, 5, 4, 3, 2, 1], [6, 5, 4, 3, 2, 1], [], 4, [1]), []) }
+    function test_cap_burst_evicts_oldest_once_retired() { compare(N.capEvictions([6, 5, 4, 3, 2, 1], [6, 5, 4, 3, 2, 1], [], 4, [6, 5]), [1, 2]) }
+    function test_cap_skips_critical_before_pending() { compare(N.capEvictions([5, 4, 3, 2, 1], [5, 4, 3, 2, 1], [1], 3, [3]), [2]) }
     function test_relativeTime_bounds() {
         compare(N.relativeTime(0), "now"); compare(N.relativeTime(59999), "now")
         compare(N.relativeTime(60000), "1 min"); compare(N.relativeTime(3599999), "59 min")

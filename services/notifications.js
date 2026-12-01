@@ -256,11 +256,16 @@ function groupHistory(entries) {
 }
 
 // Ids to expire so the history fits `max`, oldest first (ids are newest
-// first), never a protected one.
-function capEvictions(ids, times, protectedIds, max) {
+// first). Protected ids (critical) are skipped. A pending id (a popup, shown
+// or queued) is a barrier: the walk stops there, so in a burst nothing newer
+// is evicted while an older entry still waits as a popup. Once the older
+// ones retire, the next call evicts them first.
+function capEvictions(ids, times, protectedIds, max, pendingIds) {
     var out = [], excess = ids.length - max
-    for (var i = ids.length - 1; i >= 0 && out.length < excess; i--)
+    for (var i = ids.length - 1; i >= 0 && out.length < excess; i--) {
+        if (pendingIds.indexOf(ids[i]) !== -1) break
         if (protectedIds.indexOf(ids[i]) === -1) out.push(ids[i])
+    }
     return out
 }
 
