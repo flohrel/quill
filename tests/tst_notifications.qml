@@ -89,18 +89,6 @@ TestCase {
         compare(N.foldCount(undefined), 2)
         compare(N.foldCount(2), 3)
     }
-    function test_planCollapse_card_to_card() {
-        compare(N.planCollapse(false, true), { pop: true, countHeld: false, unholdOld: false })
-    }
-    function test_planCollapse_held_to_held() {
-        compare(N.planCollapse(true, false), { pop: false, countHeld: false, unholdOld: true })
-    }
-    function test_planCollapse_card_to_held() {
-        compare(N.planCollapse(false, false), { pop: false, countHeld: true, unholdOld: false })
-    }
-    function test_planCollapse_held_to_card() {
-        compare(N.planCollapse(true, true), { pop: true, countHeld: false, unholdOld: true })
-    }
     // Countdown indicator (#67).
     function test_fraction_basic() { compare(N.countdownFraction(2500, 5000), 0.5) }
     function test_fraction_clamped() { compare(N.countdownFraction(6000, 5000), 1); compare(N.countdownFraction(-10, 5000), 0); compare(N.countdownFraction(0, 5000), 0) }
@@ -127,4 +115,63 @@ TestCase {
     function test_takeover_old_without_card_inserts() {
         compare(N.takeoverOps([7, 2], 4, 9), [{ op: "insert", index: 0, nid: 9 }])
     }
+
+    // History (#4).
+    function test_popGate_dnd_and_panel() {
+        verify(N.popGate("normal", false, false, false))
+        verify(!N.popGate("normal", true, false, false))
+        verify(N.popGate("critical", true, false, false))
+        verify(!N.popGate("normal", false, true, false))     // panel open: into the list
+        verify(!N.popGate("critical", false, true, false))   // even critical
+    }
+    function test_popGate_transient_ignores_panel() {
+        verify(N.popGate("normal", false, true, true))
+        verify(!N.popGate("normal", true, false, true))
+    }
+    function test_arrival_new_pops() { compare(N.arrivalPlan(false, false, true, false), { state: "popup", record: true, unseen: true }) }
+    function test_arrival_new_held_is_retired() { compare(N.arrivalPlan(false, false, false, false), { state: "retired", record: true, unseen: true }) }
+    function test_arrival_known_retired_stays() { compare(N.arrivalPlan(true, true, true, false), { state: "retired", record: false, unseen: false }) }
+    function test_arrival_known_popup_repops() { compare(N.arrivalPlan(true, false, false, false), { state: "popup", record: false, unseen: false }) }
+    function test_arrival_transient_never_recorded() {
+        compare(N.arrivalPlan(false, false, true, true), { state: "popup", record: false, unseen: false })
+        compare(N.arrivalPlan(false, false, false, true), { state: "transientHeld", record: false, unseen: false })
+    }
+    function test_timeout_outcome() { compare(N.timeoutOutcome(true), "expire"); compare(N.timeoutOutcome(false), "retire") }
+    function test_bumpEntry_inserts_and_moves() {
+        var a = N.bumpEntry([], [], 1, 100)
+        compare(a, { ids: [1], times: [100] })
+        var b = N.bumpEntry([3, 2, 1], [300, 200, 100], 1, 400)
+        compare(b, { ids: [1, 3, 2], times: [400, 300, 200] })
+    }
+    function test_bumpEntry_does_not_mutate() { var ids = [2, 1], t = [2, 1]; N.bumpEntry(ids, t, 1, 9); compare(ids, [2, 1]); compare(t, [2, 1]) }
+    function test_dropEntry() { compare(N.dropEntry([3, 2, 1], [3, 2, 1], 2), { ids: [3, 1], times: [3, 1] }); compare(N.dropEntry([1], [1], 9), { ids: [1], times: [1] }) }
+    function test_groupKey_fallbacks() { compare(N.groupKey("Signal", "org.signal"), "Signal"); compare(N.groupKey("", "org.signal"), "org.signal"); compare(N.groupKey("", ""), "Other"); compare(N.groupKey(undefined, null), "Other") }
+    function test_groupHistory_orders_groups_and_rows() {
+        var g = N.groupHistory([
+            { id: 1, app: "A", time: 100, critical: false },
+            { id: 2, app: "B", time: 200, critical: false },
+            { id: 3, app: "A", time: 300, critical: false }])
+        compare(g.length, 2)
+        compare(g[0].app, "A"); compare(g[0].ids, [3, 1]); compare(g[0].newest, 300)
+        compare(g[1].app, "B"); compare(g[1].ids, [2])
+    }
+    function test_groupHistory_critical_flag() {
+        var g = N.groupHistory([{ id: 1, app: "P", time: 1, critical: true }, { id: 2, app: "P", time: 2, critical: false }, { id: 3, app: "Q", time: 3, critical: false }])
+        verify(g[1].critical); verify(!g[0].critical)
+    }
+    function test_groupHistory_tie_higher_id_first() { compare(N.groupHistory([{ id: 4, app: "A", time: 5, critical: false }, { id: 9, app: "A", time: 5, critical: false }])[0].ids, [9, 4]) }
+    function test_cap_under_max() { compare(N.capEvictions([2, 1], [2, 1], [], 50), []) }
+    function test_cap_evicts_oldest_unprotected() { compare(N.capEvictions([5, 4, 3, 2, 1], [5, 4, 3, 2, 1], [1], 3), [2, 3]) }
+    function test_cap_all_protected() { compare(N.capEvictions([3, 2, 1], [3, 2, 1], [1, 2, 3], 2), []) }
+    function test_relativeTime_bounds() {
+        compare(N.relativeTime(0), "now"); compare(N.relativeTime(59999), "now")
+        compare(N.relativeTime(60000), "1 min"); compare(N.relativeTime(3599999), "59 min")
+        compare(N.relativeTime(3600000), "1 h"); compare(N.relativeTime(86400000 * 2.5), "2 d")
+    }
+    function test_badge_hidden_while_open() { compare(N.badgeCount(4, false), 4); compare(N.badgeCount(4, true), 0) }
+    function test_history_transition() { compare(N.historyTransition(false, true), "opened"); compare(N.historyTransition(true, false), "closed"); compare(N.historyTransition(true, true), "") }
+    function test_planCollapse_popup_to_popup() { compare(N.planCollapse(false, true), { pop: true, unretireOld: false }) }
+    function test_planCollapse_retired_to_retired() { compare(N.planCollapse(true, false), { pop: false, unretireOld: true }) }
+    function test_planCollapse_popup_to_retired() { compare(N.planCollapse(false, false), { pop: false, unretireOld: false }) }
+    function test_planCollapse_retired_to_popup() { compare(N.planCollapse(true, true), { pop: true, unretireOld: true }) }
 }

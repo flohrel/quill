@@ -30,6 +30,8 @@ Singleton {
         readonly property int maxBodyHeight: 120
         readonly property int spacing: 8
         readonly property int padding: 12
+        // History cap (#4): oldest unprotected entries are expired past this.
+        readonly property int historyMax: 50
         readonly property int reclaimMaxAttempts: 5
         readonly property int reclaimIntervalMs: 400
         // Popup countdown look (#67): "bar" | "border" | "none". All are

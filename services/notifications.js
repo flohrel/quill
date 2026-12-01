@@ -132,10 +132,10 @@ function findDuplicate(keysById, key, excludeId) {
 // Copies folded into one card so far, including the new one.
 function foldCount(prevCount) { return (prevCount || 1) + 1 }
 
-// How a repeat takes over: pop/hold follows the NEW copy's DND gate; a
-// held repeat counts as missed only if the old copy wasn't already held.
-function planCollapse(oldHeld, newPops) {
-    return { pop: newPops, countHeld: !newPops && !oldHeld, unholdOld: oldHeld }
+// How a repeat takes over: pop/retire follows the NEW copy's gate; the old
+// copy's retired state is released (its history row is replaced).
+function planCollapse(oldRetired, newPops) {
+    return { pop: newPops, unretireOld: oldRetired }
 }
 
 // --- Countdown indicator (#67). Spec:
@@ -173,4 +173,107 @@ function countdownStyle(setting, critical, total) {
 function roundedRectPerimeter(w, h, r) {
     var rr = Math.max(0, Math.min(r, w / 2, h / 2))
     return 2 * (w + h) - 8 * rr + 2 * Math.PI * rr
+}
+
+// ── #4 history ─────────────────────────────────────────────────────────
+// Whether an arrival pops up: the panel being open sends everything into the
+// list (even critical); transient notifications ignore the panel.
+function popGate(urgency, dnd, historyOpen, transient) {
+    if (transient) return shouldPopup(urgency, dnd)
+    return !historyOpen && shouldPopup(urgency, dnd)
+}
+
+// What an arrival becomes. `known`: the id is already in the persisted
+// history ids (re-emitted after a reload).
+function arrivalPlan(known, retired, pops, transient) {
+    if (transient)
+        return { state: pops ? "popup" : "transientHeld", record: false, unseen: false }
+    if (known)
+        return { state: retired ? "retired" : "popup", record: false, unseen: false }
+    return { state: pops ? "popup" : "retired", record: true, unseen: true }
+}
+
+// Transient cards vanish on timeout; the rest retire into the history.
+function timeoutOutcome(transient) { return transient ? "expire" : "retire" }
+
+// Move (or insert) id to index 0 with time t. Aligned arrays; new arrays.
+function bumpEntry(ids, times, id, t) {
+    var nIds = [id], nTimes = [t]
+    for (var i = 0; i < ids.length; i++) {
+        if (ids[i] === id) continue
+        nIds.push(ids[i])
+        nTimes.push(times[i])
+    }
+    return { ids: nIds, times: nTimes }
+}
+
+function dropEntry(ids, times, id) {
+    var nIds = [], nTimes = []
+    for (var i = 0; i < ids.length; i++) {
+        if (ids[i] === id) continue
+        nIds.push(ids[i])
+        nTimes.push(times[i])
+    }
+    return { ids: nIds, times: nTimes }
+}
+
+// History group label: app name, else desktop entry, else "Other".
+function groupKey(appName, desktopEntry) {
+    if (appName) return String(appName)
+    if (desktopEntry) return String(desktopEntry)
+    return "Other"
+}
+
+// entries: {id, app, time, critical}. Groups newest first; rows newest
+// first; ties go to the higher id.
+function groupHistory(entries) {
+    var byApp = {}, groups = []
+    for (var i = 0; i < entries.length; i++) {
+        var e = entries[i]
+        var g = byApp[e.app]
+        if (g === undefined) {
+            g = { app: e.app, entries: [], newest: e.time, critical: false }
+            byApp[e.app] = g
+            groups.push(g)
+        }
+        g.entries.push(e)
+        if (e.time > g.newest) g.newest = e.time
+        if (e.critical) g.critical = true
+    }
+    function newer(a, b) { return b.time - a.time || b.id - a.id }
+    groups.sort(function (a, b) { return b.newest - a.newest })
+    return groups.map(function (g) {
+        g.entries.sort(newer)
+        return {
+            app: g.app,
+            ids: g.entries.map(function (e) { return e.id }),
+            newest: g.newest,
+            critical: g.critical
+        }
+    })
+}
+
+// Ids to expire so the history fits `max`, oldest first (ids are newest
+// first), never a protected one.
+function capEvictions(ids, times, protectedIds, max) {
+    var out = [], excess = ids.length - max
+    for (var i = ids.length - 1; i >= 0 && out.length < excess; i--)
+        if (protectedIds.indexOf(ids[i]) === -1) out.push(ids[i])
+    return out
+}
+
+function relativeTime(ms) {
+    if (ms < 60000) return "now"
+    if (ms < 3600000) return Math.floor(ms / 60000) + " min"
+    if (ms < 86400000) return Math.floor(ms / 3600000) + " h"
+    return Math.floor(ms / 86400000) + " d"
+}
+
+// Unseen badge: hidden while the panel is open.
+function badgeCount(unseen, historyOpen) { return historyOpen ? 0 : unseen }
+
+function historyTransition(wasOpen, isOpen) {
+    if (!wasOpen && isOpen) return "opened"
+    if (wasOpen && !isOpen) return "closed"
+    return ""
 }
