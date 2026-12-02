@@ -100,4 +100,64 @@ TestCase {
         compare(e.map(x => x.kind === "group" ? "#" + x.name : x.key),
                 ["#", "#Top", "Mod+A", "#", "Mod+B", "#Top", "Mod+C"])
     }
+    function test_load_entries_counts_errors() {
+        var stats = {}
+        KB.loadEntries("/c/a.kdl", reader({ "/c/a.kdl": 'binds {\n Mod+A = { }\n Mod+B { close-window; }\n}' }), stats)
+        compare(stats.errors, 1)
+    }
+
+    // --- formatKeys / labelFor / buildGroups ---
+
+    function bind(key, title, action, args) { return { kind: "bind", key: key, title: title, action: action || "close-window", args: args || [] } }
+    function test_format_keys() {
+        compare(KB.formatKeys("Mod+Shift+Escape"), ["Super", "Shift", "Esc"])
+        compare(KB.formatKeys("Shift+Ctrl+Mod+t"), ["Super", "Ctrl", "Shift", "T"])
+        compare(KB.formatKeys("Mod+grave"), ["Super", "`"])
+        compare(KB.formatKeys("XF86AudioRaiseVolume"), ["Vol +"])
+        compare(KB.formatKeys("Mod+F13"), ["Super", "F13"])
+    }
+    function test_labels() {
+        compare(KB.labelFor(bind("Mod+T", "Terminal", "spawn", ["foot"])), "Terminal")
+        compare(KB.labelFor(bind("Mod+Shift+T", undefined, "toggle-window-floating")), "Toggle window floating")
+        compare(KB.labelFor(bind("Mod+2", undefined, "focus-workspace", ["2"])), "Focus workspace 2")
+        compare(KB.labelFor(bind("XF86AudioMute", undefined, "spawn", ["wpctl", "set-mute"])), "Mute output")
+        compare(KB.labelFor(bind("Mod+E", undefined, "spawn", ["thunar", "--x"])), "thunar --x")
+    }
+    function test_groups_general_and_hidden() {
+        var g = KB.buildGroups([{ kind: "group", name: "" }, bind("Mod+A", "A"),
+                                { kind: "group", name: "Apps" }, bind("Mod+B", null), bind("Mod+C", "C"),
+                                { kind: "group", name: "Empty" }])
+        compare(g.map(x => x.name), ["General", "Apps"])
+        compare(g[1].rows.map(r => r.label), ["C"])
+    }
+    function test_duplicate_key_later_wins() {
+        var g = KB.buildGroups([{ kind: "group", name: "One" }, bind("Mod+Q", "Old"),
+                                { kind: "group", name: "Two" }, bind("Super+q", "New")])
+        compare(g.map(x => x.name), ["Two"]); compare(g[0].rows[0].label, "New")
+    }
+    function test_same_named_groups_merge() {
+        var g = KB.buildGroups([{ kind: "group", name: "" }, bind("Mod+A", "A"),
+                                { kind: "group", name: "Apps" }, bind("Mod+B", "B"),
+                                { kind: "group", name: "" }, bind("Mod+C", "C")])
+        compare(g.map(x => x.name), ["General", "Apps"])
+        compare(g[0].rows.map(r => r.label), ["A", "C"])
+    }
+    function test_digit_run_collapses() {
+        var e = [{ kind: "group", name: "Ws" }]
+        for (var i = 1; i <= 9; i++) e.push(bind("Mod+" + i, undefined, "focus-workspace", [String(i)]))
+        e.push(bind("Mod+Ctrl+J", "Workspace down"))
+        var rows = KB.buildGroups(e)[0].rows
+        compare(rows.length, 2)
+        compare(rows[0].keys, ["Super", "1–9"]); compare(rows[0].label, "Focus workspace 1–9")
+    }
+    function test_digit_run_mixed_actions_uses_first_label() {
+        var e = [{ kind: "group", name: "Ws" }, bind("Mod+1", undefined, "focus-workspace", ["1"]),
+                 bind("Mod+2", undefined, "focus-workspace", ["2"]), bind("Mod+3", undefined, "spawn", ["ws-nav", "focus", "3"])]
+        var rows = KB.buildGroups(e)[0].rows
+        compare(rows.length, 1); compare(rows[0].label, "Focus workspace 1–3")
+    }
+    function test_short_run_not_collapsed() {
+        var e = [{ kind: "group", name: "Ws" }, bind("Mod+1", "One"), bind("Mod+2", "Two")]
+        compare(KB.buildGroups(e)[0].rows.length, 2)
+    }
 }

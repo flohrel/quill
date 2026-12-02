@@ -312,3 +312,113 @@ function loadEntries(rootPath, readFile, stats) {
     if (stats) stats.errors = errors
     return out
 }
+
+// --- Rows: keys, labels, groups ----------------------------------------------
+
+var MOD_NAMES = { Mod: "Super", Super: "Super", Win: "Super", Ctrl: "Ctrl", Control: "Ctrl",
+                  Alt: "Alt", Shift: "Shift", ISO_Level3_Shift: "ISO_Level3_Shift",
+                  ISO_Level5_Shift: "ISO_Level5_Shift" }
+var MOD_RANK = { Super: 0, Ctrl: 1, Alt: 2, Shift: 3 }
+
+var KEY_NAMES = {
+    Escape: "Esc", Print: "PrtSc", grave: "`", Comma: ",", Period: ".", Minus: "-", Equal: "=",
+    Slash: "/", Return: "Enter", space: "Space", Space: "Space",
+    XF86AudioRaiseVolume: "Vol +", XF86AudioLowerVolume: "Vol −", XF86AudioMute: "Mute",
+    XF86AudioMicMute: "Mic mute", XF86MonBrightnessUp: "Bright +", XF86MonBrightnessDown: "Bright −",
+    XF86WLAN: "WLAN", XF86AudioPlay: "Play", XF86AudioNext: "Next", XF86AudioPrev: "Prev"
+}
+
+var KEY_LABELS = {
+    XF86AudioRaiseVolume: "Volume up", XF86AudioLowerVolume: "Volume down", XF86AudioMute: "Mute output",
+    XF86AudioMicMute: "Mute microphone", XF86MonBrightnessUp: "Brightness up",
+    XF86MonBrightnessDown: "Brightness down", XF86WLAN: "Airplane mode",
+    XF86AudioPlay: "Play / pause", XF86AudioNext: "Next track", XF86AudioPrev: "Previous track"
+}
+
+function keyPart(key) {
+    var parts = key.split("+")
+    return parts[parts.length - 1]
+}
+
+// "Shift+Ctrl+Mod+t" → ["Super", "Ctrl", "Shift", "T"]
+function formatKeys(key) {
+    var parts = key.split("+")
+    var last = parts.pop()
+    var mods = parts.map(function (p) { return MOD_NAMES[p] || p })
+    mods.sort(function (a, b) {
+        var ra = a in MOD_RANK ? MOD_RANK[a] : 4
+        var rb = b in MOD_RANK ? MOD_RANK[b] : 4
+        return ra - rb
+    })
+    var name = KEY_NAMES[last] || (last.length === 1 ? last.toUpperCase() : last)
+    return mods.concat([name])
+}
+
+function labelFor(bind) {
+    if (typeof bind.title === "string") return bind.title
+    var k = keyPart(bind.key)
+    if (KEY_LABELS[k]) return KEY_LABELS[k]
+    if (bind.action === "spawn") return bind.args.join(" ")
+    var words = bind.action.replace(/-/g, " ")
+    var text = words.charAt(0).toUpperCase() + words.slice(1)
+    return bind.args.length ? text + " " + bind.args.join(" ") : text
+}
+
+// Collapse runs (≥ 3) of adjacent rows with the same modifiers on
+// consecutive digit keys into one "1–9" row.
+function collapseDigits(rows) {
+    var out = []
+    var i = 0
+    function digitOf(row) {
+        var last = row.keys[row.keys.length - 1]
+        return /^[1-9]$/.test(last) ? Number(last) : -1
+    }
+    function modsOf(row) { return row.keys.slice(0, -1).join("+") }
+    while (i < rows.length) {
+        var d = digitOf(rows[i])
+        var j = i + 1
+        if (d > 0) {
+            while (j < rows.length && digitOf(rows[j]) === d + (j - i) && modsOf(rows[j]) === modsOf(rows[i])) j++
+        }
+        if (d > 0 && j - i >= 3) {
+            var range = d + "–" + (d + j - i - 1)
+            var first = rows[i]
+            out.push({
+                keys: first.keys.slice(0, -1).concat([range]),
+                label: /\d+$/.test(first.label) ? first.label.replace(/\d+$/, range) : first.label
+            })
+            i = j
+        } else {
+            out.push(rows[i])
+            i++
+        }
+    }
+    return out
+}
+
+// Entries (from loadEntries) → [{ name, rows: [{ keys, label }] }].
+function buildGroups(entries) {
+    var flat = []
+    var current = "General"
+    for (var k = 0; k < entries.length; k++) {
+        var e = entries[k]
+        if (e.kind === "group") { current = e.name || "General"; continue }
+        if (e.kind !== "bind") continue
+        var keys = formatKeys(e.key)
+        flat.push({ group: current, norm: keys.join("+"), bind: e, keys: keys })
+    }
+    // A key bound twice: the later definition wins.
+    var lastIndex = {}
+    flat.forEach(function (f, idx) { lastIndex[f.norm] = idx })
+    var groups = []
+    var byName = {}
+    flat.forEach(function (f, idx) {
+        if (lastIndex[f.norm] !== idx || f.bind.title === null) return
+        if (!byName[f.group]) {
+            byName[f.group] = { name: f.group, rows: [] }
+            groups.push(byName[f.group])
+        }
+        byName[f.group].rows.push({ keys: f.keys, label: labelFor(f.bind) })
+    })
+    return groups.map(function (g) { return { name: g.name, rows: collapseDigits(g.rows) } })
+}
