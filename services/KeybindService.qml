@@ -30,7 +30,15 @@ Singleton {
             XDG_CONFIG_HOME: Quickshell.env("XDG_CONFIG_HOME"),
             HOME: Quickshell.env("HOME")
         })
-        root.groups = KB.buildGroups(KB.loadEntries(path, root.readFile, stats))
+        // A parser bug must never keep the sheet from opening: fall back to
+        // the empty state ("No binds found") and say why in the log.
+        try {
+            root.groups = KB.buildGroups(KB.loadEntries(path, root.readFile, stats))
+        } catch (e) {
+            console.warn("keybinds: could not read", path, "-", e)
+            root.groups = []
+            return
+        }
         if (stats.errors > 0)
             console.warn("keybinds: skipped", stats.errors, "unreadable bind(s) in", path)
     }

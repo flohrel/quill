@@ -155,6 +155,17 @@ PanelWindow {
             contentWidth: width
             contentHeight: cols.height
             boundsBehavior: Flickable.StopAtBounds
+            // Only grab presses when there is something to scroll; otherwise
+            // clicks fall through to the dim, so empty space closes the sheet.
+            interactive: contentHeight > height
+
+            // While scrollable the Flickable takes presses: empty space
+            // inside it still closes (cards swallow their own clicks).
+            MouseArea {
+                width: flick.contentWidth
+                height: Math.max(flick.contentHeight, flick.height)
+                onClicked: overlay.controller.close()
+            }
 
             Row {
                 id: cols
@@ -181,6 +192,9 @@ PanelWindow {
                                 border.width: 1
                                 border.color: Theme.border
                                 radius: Config.workspaceChips.radius
+
+                                // Clicking a card is not "outside": swallow it.
+                                MouseArea { anchors.fill: parent }
 
                                 Column {
                                     id: cardBody
