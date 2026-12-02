@@ -29,7 +29,10 @@ notification daemon, themed Gruvbox Material.
   players — one expanded with seek and times, the rest compact.
 - **Notification daemon:** popup cards with a countdown, actions, duplicate
   collapsing, do-not-disturb (with a bar indicator), and a history panel for
-  catching up.
+  catching up. Timed-out notifications stay open in the history panel until
+  you act on or clear them (quill advertises the `persistence` capability),
+  so tools waiting on a notification (e.g. `notify-send -w` / `-A`) wait
+  until then.
 - Event-driven services (D-Bus, udev, NetworkManager, PipeWire) — no polling
   loops.
 
