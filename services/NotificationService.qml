@@ -395,18 +395,26 @@ Singleton {
         var urg = N.urgencyName(n.urgency)
         var transient = n.transient === true
         var ms = _timeoutFor(n)
-        if (root._isRetired(id)) {
-            if (N.popGate(urg, root.dnd, root.historyOpen, transient)) {
+        var retired = root._isRetired(id)
+        var held = root._transientHeld[id] === true
+        // A held one is transient by definition (it was held as such), so
+        // the panel doesn't gate it: same rule as a transient arrival.
+        var act = N.refreshAction(retired, held,
+                                  N.popGate(urg, root.dnd, root.historyOpen, held || transient))
+        if (act === "promote") {
+            if (retired) {
                 root._unretire(id)
-                _arm(id, ms)
-                _pushPopup(id)
+            } else {
+                var th = Object.assign({}, root._transientHeld); delete th[id]; root._transientHeld = th
             }
-            // else: stays history-only, no timer.
-        } else if (root._transientHeld[id] === true) {
+            _arm(id, ms)
+            _pushPopup(id)
+        } else if (act === "rearmHeld") {
             _arm(id, N.heldTimeoutMs(urg, ms))
-        } else {
+        } else if (act === "rearm") {
             _arm(id, ms)   // a popup: restart its countdown
         }
+        // "stay": history-only, no timer.
         if (!transient) {
             root._bump(id)
             root._markUnseen(id)

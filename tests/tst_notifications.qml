@@ -179,6 +179,16 @@ TestCase {
     function test_cap_skips_critical_before_pending() { compare(N.capEvictions([5, 4, 3, 2, 1], [5, 4, 3, 2, 1], [1], 3, [3]), [2]) }
     // A popup without a countdown (critical, app timeout 0) never retires: it
     // must be skipped, not stop the walk, or the history outgrows the cap.
+    // In-place updates (replaces_id): a history-only or DND-held transient one
+    // pops when the gate allows; a held one otherwise keeps its held timer.
+    function test_refreshAction() {
+        compare(N.refreshAction(true, false, true), "promote")
+        compare(N.refreshAction(true, false, false), "stay")
+        compare(N.refreshAction(false, true, true), "promote")     // DND off since: transient pops
+        compare(N.refreshAction(false, true, false), "rearmHeld")
+        compare(N.refreshAction(false, false, true), "rearm")
+        compare(N.refreshAction(false, false, false), "rearm")     // a popup stays a popup
+    }
     function test_capRoles_splits_on_countdown() {
         compare(N.capRoles([5, 3, 1], { 5: 4000, 3: 0.5 }), { pending: [5, 3], skip: [1] })
         compare(N.capRoles([], {}), { pending: [], skip: [] })

@@ -194,6 +194,17 @@ function arrivalPlan(known, retired, pops, transient) {
     return { state: pops ? "popup" : "retired", record: true, unseen: true }
 }
 
+// What an in-place update (replaces_id) does to an id that has no card yet:
+// a history-only (`retired`) or DND-held transient (`held`) one is promoted
+// to a popup when the gate allows (`pops`), else it stays put — a held one
+// re-arms its held timer. A popup just restarts its countdown.
+// "promote" | "stay" | "rearmHeld" | "rearm"
+function refreshAction(retired, held, pops) {
+    if (retired) return pops ? "promote" : "stay"
+    if (held) return pops ? "promote" : "rearmHeld"
+    return "rearm"
+}
+
 // Transient cards vanish on timeout; the rest retire into the history.
 function timeoutOutcome(transient) { return transient ? "expire" : "retire" }
 
