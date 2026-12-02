@@ -35,8 +35,8 @@ Singleton {
             console.warn("keybinds: skipped", stats.errors, "unreadable bind(s) in", path)
     }
 
-    // Synchronous read: blockAllReads makes text() return the new file's
-    // content right after reload() (see GuardianService).
+    // Synchronous read: without blockAllReads, text() right after reload()
+    // returns the PREVIOUS file's content (same trap as BrightnessService).
     function readFile(path) {
         try {
             file.path = path
