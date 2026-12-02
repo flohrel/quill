@@ -223,7 +223,9 @@ Singleton {
     }
 
     // Same target rule as PowerMenuService: the focused output, else the first.
+    // Nothing to show while quill isn't the daemon (the bell is hidden then).
     function toggleHistory() {
+        if (!root.dndAvailable) return
         root.historyToggleRequested(N.popupScreen(NiriService.focusedOutput,
                                                   Quickshell.screens.map(s => s.name)))
     }
@@ -274,9 +276,14 @@ Singleton {
             return
         }
     }
+    // A persisted id whose notification closed during a reload window has no
+    // object to dismiss: drop it from every persisted list instead.
     function clearAll() {
         var ids = root._plain(persist.historyIds)
-        for (var i = 0; i < ids.length; i++) root.dismiss(ids[i])
+        for (var i = 0; i < ids.length; i++) {
+            if (root.byId(ids[i])) root.dismiss(ids[i])
+            else root._forget(ids[i])
+        }
     }
 
     // A card reports hover so the shared countdown pauses for that id.
