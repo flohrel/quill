@@ -27,6 +27,17 @@ TestCase {
         compare(r.entries[0], { kind: "group", name: "Workspaces: focus (Mod)" })
         compare(r.entries.length, 2)
     }
+    // Review fix: a banner rule made only of "=" is not a header.
+    function test_banner_rule_is_not_a_header() {
+        var r = KB.parseFile('binds {\n// ==========================\n// Windows\n// ==========================\nMod+A { close-window; }\n}')
+        compare(r.entries.length, 1)
+        compare(r.entries[0].kind, "bind")
+    }
+    // Review fix: a malformed \u{…} escape must not throw out of the parser.
+    function test_bad_unicode_escape_does_not_throw() {
+        var r = KB.parseFile('binds {\n Mod+A { spawn "a\\u{zz}b"; }\n Mod+B { spawn "c\\u{110000}"; }\n Mod+C { spawn "d\\u{41"; }\n}')
+        compare(r.entries.filter(x => x.kind === "bind").length, 3)
+    }
     function test_header_outside_binds_ignored() {
         compare(KB.parseFile('// ===== Input =====\ninput { }\nbinds { Mod+Q { close-window; } }').entries.length, 1)
     }
@@ -100,6 +111,23 @@ TestCase {
         compare(e.map(x => x.kind === "group" ? "#" + x.name : x.key),
                 ["#", "#Top", "Mod+A", "#", "Mod+B", "#Top", "Mod+C"])
     }
+    // Review fix: "./" and "../" spellings of an already-read file must hit
+    // the cycle guard (paths are normalised).
+    function test_include_cycle_with_dot_paths_terminates() {
+        var reads = 0
+        function guarded(files) {
+            return function (p) { reads++; if (reads > 20) throw new Error("runaway: " + p); return files[p] || "" }
+        }
+        var e = KB.loadEntries("/c/a.kdl", guarded({ "/c/a.kdl": 'include "./a.kdl"\nbinds { Mod+A { close-window; } }' }))
+        compare(reads, 1)
+        compare(e.filter(x => x.kind === "bind").length, 1)
+        reads = 0
+        e = KB.loadEntries("/c/niri/a.kdl", guarded({
+            "/c/niri/a.kdl": 'include "../niri/b.kdl"\nbinds { Mod+A { close-window; } }',
+            "/c/niri/b.kdl": 'include "a.kdl"\nbinds { Mod+B { close-window; } }' }))
+        compare(reads, 2)
+        compare(e.filter(x => x.kind === "bind").length, 2)
+    }
     function test_load_entries_counts_errors() {
         var stats = {}
         KB.loadEntries("/c/a.kdl", reader({ "/c/a.kdl": 'binds {\n Mod+A = { }\n Mod+B { close-window; }\n}' }), stats)
@@ -155,6 +183,21 @@ TestCase {
                  bind("Mod+2", undefined, "focus-workspace", ["2"]), bind("Mod+3", undefined, "spawn", ["ws-nav", "focus", "3"])]
         var rows = KB.buildGroups(e)[0].rows
         compare(rows.length, 1); compare(rows[0].label, "Focus workspace 1–3")
+    }
+    // Review fix: digit keys doing different things must not merge — a run
+    // only collapses when every label ends in its own key's digit.
+    function test_digit_run_needs_label_digit_to_match_key() {
+        var e = [{ kind: "group", name: "Sizes" },
+                 bind("Mod+Ctrl+1", undefined, "set-column-width", ["33%"]),
+                 bind("Mod+Ctrl+2", undefined, "set-column-width", ["50%"]),
+                 bind("Mod+Ctrl+3", undefined, "set-column-width", ["67%"])]
+        compare(KB.buildGroups(e)[0].rows.length, 3)
+    }
+    function test_digit_run_breaks_where_label_digit_differs() {
+        var e = [{ kind: "group", name: "Ws" },
+                 bind("Mod+1", "Workspace 1"), bind("Mod+2", "Workspace 2"), bind("Mod+3", "Workspace 3"),
+                 bind("Mod+4", "Music"), bind("Mod+5", "Mail")]
+        compare(KB.buildGroups(e)[0].rows.map(r => r.label), ["Workspace 1–3", "Music", "Mail"])
     }
     function test_short_run_not_collapsed() {
         var e = [{ kind: "group", name: "Ws" }, bind("Mod+1", "One"), bind("Mod+2", "Two")]

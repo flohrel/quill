@@ -28,7 +28,7 @@ function tokenize(text) {
             var end = text.indexOf("\n", i)
             if (end < 0) end = n
             var m = HEADER_RE.exec(text.slice(i, end).replace(/\s+$/, ""))
-            if (m) push("header", m[1])
+            if (m && /[^=\s]/.test(m[1])) push("header", m[1])   // "// =====" rules aren't headers
             i = end
             continue
         }
@@ -86,9 +86,11 @@ function readString(text, i) {
         if (text[i] === "\\" && i + 1 < n) {
             var e = text[i + 1]
             if (e === "u" && text[i + 2] === "{") {
-                var close = text.indexOf("}", i + 3)
-                out += String.fromCodePoint(parseInt(text.slice(i + 3, close), 16))
-                i = close + 1
+                // \u{hex}; malformed (bad hex, out of range, unclosed) → dropped
+                var m = /^\\u\{([0-9a-fA-F]{1,6})\}/.exec(text.slice(i, i + 10))
+                var cp = m ? parseInt(m[1], 16) : -1
+                if (cp >= 0 && cp <= 0x10FFFF) out += String.fromCodePoint(cp)
+                i += m ? m[0].length : 2
                 continue
             }
             out += (e in ESCAPES) ? ESCAPES[e] : e
@@ -275,10 +277,21 @@ function dirname(path) {
     return k <= 0 ? (k === 0 ? "/" : ".") : path.slice(0, k)
 }
 
+// Collapse "", "." and ".." segments so every spelling of a file maps to
+// one key in the include cycle guard.
+function normalizePath(path) {
+    var out = []
+    path.split("/").forEach(function (seg) {
+        if (seg === "" || seg === ".") return
+        if (seg === "..") out.pop()
+        else out.push(seg)
+    })
+    return "/" + out.join("/")
+}
+
 function resolvePath(fromFile, path) {
-    if (path[0] === "/") return path
-    var dir = dirname(fromFile)
-    return (dir === "/" ? "" : dir) + "/" + path
+    if (path[0] === "/") return normalizePath(path)
+    return normalizePath(dirname(fromFile) + "/" + path)
 }
 
 // Read the config at rootPath and every file it includes, splicing each
@@ -308,7 +321,7 @@ function loadEntries(rootPath, readFile, stats) {
             out.push(e)
         }
     }
-    load(rootPath)
+    load(normalizePath(rootPath))
     if (stats) stats.errors = errors
     return out
 }
@@ -365,13 +378,18 @@ function labelFor(bind) {
 }
 
 // Collapse runs (≥ 3) of adjacent rows with the same modifiers on
-// consecutive digit keys into one "1–9" row.
+// consecutive digit keys into one "1–9" row. A row only joins a run when its
+// label ends in its own key's digit ("Focus workspace 4" on Mod+4): that is
+// what says the binds are one action counted by the key, so binds that do
+// different things on digit keys stay separate.
 function collapseDigits(rows) {
     var out = []
     var i = 0
     function digitOf(row) {
         var last = row.keys[row.keys.length - 1]
-        return /^[1-9]$/.test(last) ? Number(last) : -1
+        if (!/^[1-9]$/.test(last)) return -1
+        var m = /(\d+)$/.exec(row.label)
+        return m && Number(m[1]) === Number(last) ? Number(last) : -1
     }
     function modsOf(row) { return row.keys.slice(0, -1).join("+") }
     while (i < rows.length) {
