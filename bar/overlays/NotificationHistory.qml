@@ -5,6 +5,7 @@ import QtQuick
 import qs.config     // qmllint disable import
 import qs.services   // qmllint disable import
 import "../notifications"
+import "../../services/mixer.js" as M
 
 // Notification history panel (#4): a right-column overlay, grouped by app,
 // compact rows that expand on click. Same window contract as the other
@@ -46,6 +47,22 @@ PanelWindow {
 
     MouseArea { anchors.fill: parent; onClicked: popup.controller.close() }
     Item { anchors.fill: parent; focus: popup.visible; Keys.onEscapePressed: popup.controller.close() }
+
+    // historyGroups is a fresh array on every arrival or update (a progress
+    // notification: every second). Driving the Repeaters with it would
+    // recreate every group and row each time (hover reset, expand animation
+    // snapping, lost clicks). Instead the group and row Repeaters run on
+    // ListModels of keys, diffed in place (M.syncListModel, as in MixerPage):
+    // a delegate lives as long as its app / id does, and only its content
+    // bindings follow historyGroups. Keys go through JSON (no separator can
+    // collide with an app name) and app keys get an "a:" prefix (syncOps
+    // looks keys up in a plain object: "constructor" must not match).
+    readonly property string groupSig:
+        JSON.stringify(NotificationService.historyGroups.map(g => "a:" + g.app))
+    ListModel { id: groupModel }
+    function syncGroups() { M.syncListModel(groupModel, "gkey", JSON.parse(groupSig)) }
+    onGroupSigChanged: syncGroups()
+    Component.onCompleted: syncGroups()
 
     Timer {
         interval: 30000
@@ -183,11 +200,27 @@ PanelWindow {
                 spacing: 8
 
                 Repeater {
-                    model: NotificationService.historyGroups
+                    model: groupModel
                     delegate: Rectangle {
                         id: block
-                        required property var modelData
-                        readonly property var newestNotif: NotificationService.byId(modelData.ids[0])   // ids are newest first; `newest` is a time
+                        required property string gkey
+                        readonly property string app: gkey.slice(2)
+                        // This app's current group (null for the instant
+                        // between it leaving historyGroups and its row going).
+                        readonly property var group: {
+                            var g = NotificationService.historyGroups
+                            for (var i = 0; i < g.length; i++)
+                                if (g[i].app === block.app) return g[i]
+                            return null
+                        }
+                        readonly property var ids: group ? group.ids : []
+                        readonly property string idSig: JSON.stringify(ids)
+                        ListModel { id: rowModel }
+                        function syncRows() { M.syncListModel(rowModel, "nid", JSON.parse(block.idSig)) }
+                        onIdSigChanged: syncRows()
+                        Component.onCompleted: syncRows()
+
+                        readonly property var newestNotif: ids.length > 0 ? NotificationService.byId(ids[0]) : null   // ids are newest first; `newest` is a time
                         readonly property string iconSource: {
                             var n = newestNotif
                             if (!n) return ""
@@ -203,7 +236,7 @@ PanelWindow {
                         radius: Config.shape.overlayRadius
                         color: "transparent"
                         border.width: 1
-                        border.color: modelData.critical ? Theme.urgent : Theme.border
+                        border.color: block.group && block.group.critical ? Theme.urgent : Theme.border
                         clip: true
 
                         Column {
@@ -232,7 +265,7 @@ PanelWindow {
                                     anchors.right: groupCount.left
                                     anchors.rightMargin: 8
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: block.modelData.app
+                                    text: block.app
                                     font.pixelSize: 12
                                     font.bold: true
                                     color: Theme.foreground
@@ -243,7 +276,7 @@ PanelWindow {
                                     anchors.right: groupClose.left
                                     anchors.rightMargin: 8
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: block.modelData.ids.length
+                                    text: block.ids.length
                                     font.pixelSize: 11
                                     color: Theme.foregroundDim
                                 }
@@ -261,19 +294,23 @@ PanelWindow {
                                         anchors.margins: -6
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: NotificationService.dismissGroup(block.modelData.app)
+                                        onClicked: NotificationService.dismissGroup(block.app)
                                     }
                                 }
                             }
 
+                            // Keyed by id: an in-place update (time bump,
+                            // new body) moves or keeps the row, never
+                            // recreates it.
                             Repeater {
-                                model: block.modelData.ids
+                                model: rowModel
                                 delegate: HistoryRow {
-                                    required property int modelData
-                                    notifId: modelData
+                                    id: hrow
+                                    required property int nid
+                                    notifId: nid
                                     now: popup.now
-                                    expanded: popup.expandedId === modelData
-                                    onToggled: popup.expandedId = (popup.expandedId === modelData) ? -1 : modelData
+                                    expanded: popup.expandedId === hrow.nid
+                                    onToggled: popup.expandedId = (popup.expandedId === hrow.nid) ? -1 : hrow.nid
                                 }
                             }
                         }
