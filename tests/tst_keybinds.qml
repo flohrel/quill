@@ -58,4 +58,46 @@ TestCase {
     function test_skips_other_sections() {
         compare(KB.parseFile('layout { gaps 8; focus-ring { width 2; } }\nbinds { Mod+Q { close-window; } }').entries.length, 1)
     }
+
+    // --- configPath / loadEntries: config location and includes ---
+
+    function reader(files) { return function (p) { return files[p] || "" } }
+    function test_config_path_precedence() {
+        compare(KB.configPath({ NIRI_CONFIG: "/x/n.kdl", XDG_CONFIG_HOME: "/c", HOME: "/h" }), "/x/n.kdl")
+        compare(KB.configPath({ NIRI_CONFIG: "", XDG_CONFIG_HOME: "/c", HOME: "/h" }), "/c/niri/config.kdl")
+        compare(KB.configPath({ HOME: "/h" }), "/h/.config/niri/config.kdl")
+    }
+    function test_include_spliced_in_order() {
+        var e = KB.loadEntries("/cfg/niri/config.kdl", reader({
+            "/cfg/niri/config.kdl": 'binds { Mod+A { close-window; } }\ninclude "binds.kdl"\nbinds { Mod+C { close-window; } }',
+            "/cfg/niri/binds.kdl": 'binds { Mod+B { close-window; } }' }))
+        compare(e.filter(x => x.kind === "bind").map(x => x.key), ["Mod+A", "Mod+B", "Mod+C"])
+    }
+    function test_include_relative_and_absolute() {
+        var e = KB.loadEntries("/cfg/niri/config.kdl", reader({
+            "/cfg/niri/config.kdl": 'include "sub/a.kdl"\ninclude "/abs/b.kdl"',
+            "/cfg/niri/sub/a.kdl": 'binds { Mod+A { close-window; } }',
+            "/abs/b.kdl": 'binds { Mod+B { close-window; } }' }))
+        compare(e.filter(x => x.kind === "bind").length, 2)
+    }
+    function test_include_cycle_terminates() {
+        var e = KB.loadEntries("/c/a.kdl", reader({
+            "/c/a.kdl": 'include "b.kdl"\nbinds { Mod+A { close-window; } }',
+            "/c/b.kdl": 'include "a.kdl"\nbinds { Mod+B { close-window; } }' }))
+        compare(e.filter(x => x.kind === "bind").length, 2)
+    }
+    function test_missing_config_is_empty() {
+        compare(KB.loadEntries("/nope/config.kdl", reader({})).filter(x => x.kind === "bind").length, 0)
+    }
+    function test_no_include_entries_in_output() {
+        var e = KB.loadEntries("/c/a.kdl", reader({ "/c/a.kdl": 'include optional=true "gone.kdl"' }))
+        compare(e.filter(x => x.kind === "include").length, 0)
+    }
+    function test_file_start_marker_and_parent_group_resumes() {
+        var e = KB.loadEntries("/c/a.kdl", reader({
+            "/c/a.kdl": 'binds {\n// ===== Top =====\nMod+A { close-window; }\n}\ninclude "b.kdl"\nbinds { Mod+C { close-window; } }',
+            "/c/b.kdl": 'binds { Mod+B { close-window; } }' }))
+        compare(e.map(x => x.kind === "group" ? "#" + x.name : x.key),
+                ["#", "#Top", "Mod+A", "#", "Mod+B", "#Top", "Mod+C"])
+    }
 }

@@ -261,3 +261,54 @@ function parseFile(text) {
     }
     return { entries: entries, errors: errors }
 }
+
+// --- Config location and includes -------------------------------------------
+
+function configPath(env) {
+    if (env.NIRI_CONFIG) return env.NIRI_CONFIG
+    if (env.XDG_CONFIG_HOME) return env.XDG_CONFIG_HOME + "/niri/config.kdl"
+    return env.HOME + "/.config/niri/config.kdl"
+}
+
+function dirname(path) {
+    var k = path.lastIndexOf("/")
+    return k <= 0 ? (k === 0 ? "/" : ".") : path.slice(0, k)
+}
+
+function resolvePath(fromFile, path) {
+    if (path[0] === "/") return path
+    var dir = dirname(fromFile)
+    return (dir === "/" ? "" : dir) + "/" + path
+}
+
+// Read the config at rootPath and every file it includes, splicing each
+// included file's entries where its `include` line was. readFile(path)
+// returns the file's text ("" when missing). Each file starts with a
+// {kind:"group", name:""} marker (no header yet); after an include, the
+// including file's current group resumes. `errors` sums parse errors.
+function loadEntries(rootPath, readFile, stats) {
+    var seen = {}
+    var out = []
+    var errors = 0
+    function load(path) {
+        if (seen[path]) return
+        seen[path] = true
+        var parsed = parseFile(readFile(path) || "")
+        errors += parsed.errors
+        var current = ""
+        out.push({ kind: "group", name: "" })
+        for (var k = 0; k < parsed.entries.length; k++) {
+            var e = parsed.entries[k]
+            if (e.kind === "include") {
+                load(resolvePath(path, e.path))
+                out.push({ kind: "group", name: current })
+                continue
+            }
+            if (e.kind === "group") current = e.name
+            out.push(e)
+        }
+    }
+    load(rootPath)
+    if (stats) stats.errors = errors
+    return out
+}
