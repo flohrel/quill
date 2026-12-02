@@ -235,8 +235,10 @@ PanelWindow {
                         height: blockColumn.implicitHeight + 2
                         radius: Config.shape.overlayRadius
                         color: "transparent"
-                        border.width: 1
-                        border.color: block.group && block.group.critical ? Theme.urgent : Theme.border
+                        // Qt clips rectangularly, even with a radius: the
+                        // header and the last row round their own corners to
+                        // innerRadius, and the border is drawn on top of them.
+                        readonly property real innerRadius: radius - 1
                         clip: true
 
                         Column {
@@ -249,6 +251,8 @@ PanelWindow {
                                 width: parent.width
                                 height: 32
                                 color: Theme.surfaceAlt
+                                topLeftRadius: block.innerRadius
+                                topRightRadius: block.innerRadius
 
                                 IconImage {
                                     id: groupIcon
@@ -307,12 +311,22 @@ PanelWindow {
                                 delegate: HistoryRow {
                                     id: hrow
                                     required property int nid
+                                    required property int index
                                     notifId: nid
+                                    bottomRadius: index === rowModel.count - 1 ? block.innerRadius : 0
                                     now: popup.now
                                     expanded: popup.expandedId === hrow.nid
                                     onToggled: popup.expandedId = (popup.expandedId === hrow.nid) ? -1 : hrow.nid
                                 }
                             }
+                        }
+
+                        Rectangle {   // the group border, above the header and rows
+                            anchors.fill: parent
+                            radius: block.radius
+                            color: "transparent"
+                            border.width: 1
+                            border.color: block.group && block.group.critical ? Theme.urgent : Theme.border
                         }
                     }
                 }

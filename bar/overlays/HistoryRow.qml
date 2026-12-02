@@ -12,6 +12,10 @@ Rectangle {
     required property int notifId
     property bool expanded: false
     property real now: 0
+    // Set on the group's last row: rounds the hover fill's bottom corners to
+    // the group border's inner radius (Qt clips rectangularly, so a square
+    // fill would paint over the rounded border).
+    property real bottomRadius: 0
     signal toggled()
 
     readonly property var notif: NotificationService.byId(notifId)
@@ -27,6 +31,8 @@ Rectangle {
     height: content.implicitHeight + pad * 2
     clip: true
     color: hover.hovered ? Theme.surfaceAlt : "transparent"
+    bottomLeftRadius: bottomRadius
+    bottomRightRadius: bottomRadius
     Behavior on height { NumberAnimation { duration: Config.shape.animDuration; easing.type: Easing.OutCubic } }
 
     HoverHandler { id: hover }
