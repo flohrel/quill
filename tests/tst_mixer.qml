@@ -212,6 +212,45 @@ TestCase {
         compare(M.syncOps(["a", "b"], ["a", "b"]).length, 0)
     }
 
+    // The views (MixerPage, MediaPopup, NotificationHistory #4) rely on a
+    // Repeater keeping a surviving key's delegate when syncListModel moves,
+    // inserts or removes rows around it, and on numeric keys working too.
+    ListModel { id: synced }
+    Column {
+        Repeater {
+            id: syncedRep
+            model: synced
+            delegate: Item { required property int nid; width: 1; height: 1 }
+        }
+    }
+    function delegateFor(key) {
+        for (var i = 0; i < syncedRep.count; i++) {
+            var it = syncedRep.itemAt(i)
+            if (it.nid === key) return it
+        }
+        return null
+    }
+    function test_syncListModel_keeps_surviving_delegates() {
+        M.syncListModel(synced, "nid", [3, 2, 1])
+        var two = delegateFor(2), one = delegateFor(1)
+        verify(two !== null && one !== null)
+        // 1 bumped to the top, 4 arrives, 3 leaves.
+        M.syncListModel(synced, "nid", [4, 1, 2])
+        compare(syncedRep.count, 3)
+        verify(delegateFor(2) === two)
+        verify(delegateFor(1) === one)
+        compare(syncedRep.itemAt(1).nid, 1)
+        compare(delegateFor(3), null)
+        // Same keys again (a content-only update): no change at all.
+        M.syncListModel(synced, "nid", [4, 1, 2])
+        verify(delegateFor(1) === one)
+    }
+    // App keys are looked up in a plain object: the history panel prefixes
+    // them ("a:") so a removed "constructor" group really goes.
+    function test_syncOps_prefixed_keys_remove_prototype_names() {
+        compare(apply(["a:constructor", "a:x"], M.syncOps(["a:constructor", "a:x"], ["a:x"])), ["a:x"])
+    }
+
     // Apps on the ALSA compat plugin (e.g. a browser with an ALSA audio backend)
     // report application.name "PipeWire ALSA [<binary>]" and media.name "ALSA Playback".
     function alsaRec(over) {

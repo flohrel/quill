@@ -123,6 +123,11 @@ session. Two rails:
   A/B-then-delete. The indicator components
   (`bar/notifications/Countdown*.qml`) stay pure QtQuick so
   `tests/tst_countdown.qml` can load them.
+- Notifications are a live inbox (#4): a popup timeout *retires* the card
+  (removed from the stack, notification still open), it doesn't `expire()`.
+  History is `historyIds` / `retiredIds` in `PersistentProperties` (keep it
+  the first child). The pure decisions are `N.arrivalPlan` / `N.popGate` in
+  `services/notifications.js`.
 - Mutating a binding's inputs from its own `onChanged` handler → "Binding
   loop detected" and the update is silently dropped; defer with
   `Qt.callLater`.

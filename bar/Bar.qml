@@ -37,6 +37,15 @@ PanelWindow {
         }
     }
 
+    // `qs ipc call notifications toggleHistory`: the history panel (#4) on
+    // the targeted output.
+    Connections {
+        target: NotificationService
+        function onHistoryToggleRequested(screenName) {
+            if (screenName === bar.modelData.name) overlay.toggle("history")
+        }
+    }
+
     // Caffeine: while CaffeineService.active, hold an idle inhibitor on this
     // always-visible bar surface. niri then reports the seat inhibited and stops
     // its ext-idle-notify-v1 stream, so swayidle's dim/lock/power-off timeouts
@@ -115,6 +124,7 @@ PanelWindow {
     NetworkPopup         { controller: overlay; barScreen: bar.modelData }
     BluetoothPopup       { controller: overlay; barScreen: bar.modelData }
     BatteryPopup         { controller: overlay; barScreen: bar.modelData }
+    NotificationHistory  { controller: overlay; barScreen: bar.modelData }
     // Media popup (#24), only when the media pill exists.
     LazyLoader {
         active: Config.modules.media
