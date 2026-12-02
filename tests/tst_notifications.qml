@@ -177,6 +177,23 @@ TestCase {
     function test_cap_stops_at_pending_popup() { compare(N.capEvictions([6, 5, 4, 3, 2, 1], [6, 5, 4, 3, 2, 1], [], 4, [1]), []) }
     function test_cap_burst_evicts_oldest_once_retired() { compare(N.capEvictions([6, 5, 4, 3, 2, 1], [6, 5, 4, 3, 2, 1], [], 4, [6, 5]), [1, 2]) }
     function test_cap_skips_critical_before_pending() { compare(N.capEvictions([5, 4, 3, 2, 1], [5, 4, 3, 2, 1], [1], 3, [3]), [2]) }
+    // A popup without a countdown (critical, app timeout 0) never retires: it
+    // must be skipped, not stop the walk, or the history outgrows the cap.
+    function test_capRoles_splits_on_countdown() {
+        compare(N.capRoles([5, 3, 1], { 5: 4000, 3: 0.5 }), { pending: [5, 3], skip: [1] })
+        compare(N.capRoles([], {}), { pending: [], skip: [] })
+    }
+    function test_cap_nonticking_popup_is_protected_not_barrier() {
+        // Popup 1 never expires (absent from remaining), so it is protected.
+        var r = N.capRoles([1], {})
+        compare(N.capEvictions([5, 4, 3, 2, 1], [5, 4, 3, 2, 1], r.skip, 3, r.pending), [2, 3])
+        // Before the fix it was passed as a barrier: nothing evicted.
+        compare(N.capEvictions([5, 4, 3, 2, 1], [5, 4, 3, 2, 1], [], 3, [1]), [])
+    }
+    function test_cap_ticking_popup_stays_a_barrier() {
+        var r = N.capRoles([4, 1], { 4: 3000 })
+        compare(N.capEvictions([5, 4, 3, 2, 1], [5, 4, 3, 2, 1], r.skip, 2, r.pending), [2, 3])
+    }
     function test_relativeTime_bounds() {
         compare(N.relativeTime(0), "now"); compare(N.relativeTime(59999), "now")
         compare(N.relativeTime(60000), "1 min"); compare(N.relativeTime(3599999), "59 min")

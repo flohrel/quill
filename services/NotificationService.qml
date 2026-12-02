@@ -179,18 +179,21 @@ Singleton {
 
     // Expire the oldest history-only entries over Config.notifications.historyMax.
     // Popups and critical ones are never evicted. The oldest go first, and a
-    // pending popup (shown or queued in `order`) holds the line: nothing newer
-    // than it is evicted, so in a burst the newest (which time out first) are
-    // never closed ahead of older queued ones. Runs after a recorded arrival
-    // and after popups retire (timeout, panel open). Never call it from inside
-    // a loop over `order`: an eviction closes a notification (_forget).
+    // pending popup (shown or queued in `order`, with a countdown) holds the
+    // line: nothing newer than it is evicted, so in a burst the newest (which
+    // time out first) are never closed ahead of older queued ones. A popup
+    // that never retires is only skipped, not a barrier (N.capRoles). Runs
+    // after a recorded arrival and after popups retire (timeout, panel open).
+    // Never call it from inside a loop over `order`: an eviction closes a
+    // notification (_forget).
     function _enforceCap() {
         var ids = root._plain(persist.historyIds)
-        var crit = []
+        var roles = N.capRoles(root.order, root.remaining)
+        var prot = roles.skip.slice()
         for (var i = 0; i < ids.length; i++)
-            if (root.urgency(ids[i]) === "critical") crit.push(ids[i])
-        var out = N.capEvictions(ids, root._plain(persist.historyTimes), crit,
-                                 Config.notifications.historyMax, root.order.slice())
+            if (root.urgency(ids[i]) === "critical") prot.push(ids[i])
+        var out = N.capEvictions(ids, root._plain(persist.historyTimes), prot,
+                                 Config.notifications.historyMax, roles.pending)
         for (var j = 0; j < out.length; j++) {
             if (root.byId(out[j])) root.expire(out[j])
             else root._forget(out[j])   // stale persisted id: just drop it

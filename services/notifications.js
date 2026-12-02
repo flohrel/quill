@@ -269,6 +269,18 @@ function capEvictions(ids, times, protectedIds, max, pendingIds) {
     return out
 }
 
+// How each live popup (`order`) enters capEvictions. Only a popup with a
+// countdown (an id in `remaining`) will retire, so only it is a barrier
+// (`pending`). One that never retires (critical, or app timeout 0) must not
+// stop the walk, or the history grows past the cap while it is on screen:
+// it is only skipped (`skip`, passed as protected).
+function capRoles(order, remaining) {
+    var pending = [], prot = []
+    for (var i = 0; i < order.length; i++)
+        (remaining[order[i]] !== undefined ? pending : prot).push(order[i])
+    return { pending: pending, skip: prot }
+}
+
 function relativeTime(ms) {
     if (ms < 60000) return "now"
     if (ms < 3600000) return Math.floor(ms / 60000) + " min"
