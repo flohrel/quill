@@ -46,4 +46,13 @@ TestCase {
         compare(c.rightPanelBottom, 0)
         compare(c.rightPanels.indexOf("media"), -1)
     }
+    // The history panel (#4) is a right-column overlay: the notification
+    // stack must sit below it.
+    function test_history_is_a_right_panel() {
+        verify(c.rightPanels.indexOf("history") !== -1)
+        c.open("history")
+        c.rightPanelBottom = 120
+        c.toggle("history")
+        compare(c.rightPanelBottom, 0)
+    }
 }

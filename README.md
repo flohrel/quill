@@ -28,7 +28,8 @@ notification daemon, themed Gruvbox Material.
   play/pause, next) for every MPRIS player; click it for a stack of all
   players — one expanded with seek and times, the rest compact.
 - **Notification daemon:** popup cards with a countdown, actions, duplicate
-  collapsing and do-not-disturb (with a bar indicator).
+  collapsing, do-not-disturb (with a bar indicator), and a history panel for
+  catching up.
 - Event-driven services (D-Bus, udev, NetworkManager, PipeWire) — no polling
   loops.
 
@@ -69,6 +70,7 @@ act twice.
 binds {
     Mod+Shift+A { spawn "qs" "ipc" "-p" "/path/to/quill" "call" "airplane" "toggle"; }
     Mod+N    { spawn "qs" "ipc" "-p" "/path/to/quill" "call" "notifications" "toggleDnd"; }
+    Mod+Shift+N { spawn "qs" "ipc" "-p" "/path/to/quill" "call" "notifications" "toggleHistory"; }
     Mod+Escape { spawn "qs" "ipc" "-p" "/path/to/quill" "call" "power" "toggle"; }
 }
 ```
