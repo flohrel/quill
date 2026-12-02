@@ -66,6 +66,11 @@ PanelWindow {
                 if (g[i].ids.indexOf(popup.expandedId) !== -1) return
             popup.expandedId = -1
         }
+        // A repeat (#65) replaces the entry under a new id: the row being
+        // read stays expanded.
+        function onTakenOver(oldId, newId) {
+            if (popup.expandedId === oldId) popup.expandedId = newId
+        }
     }
 
     // Push the notification stack below this panel while open (#14).

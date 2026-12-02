@@ -79,6 +79,9 @@ Singleton {
     property var _hovered: ({})
 
     signal replaced(int id)
+    // A repeat (#65) took over `oldId` under `newId`; views holding per-id
+    // state (the history panel's expanded row) re-point it.
+    signal takenOver(int oldId, int newId)
 
     property var _byId: ({})
     property var _timeouts: ({})
@@ -374,6 +377,9 @@ Singleton {
         }
         if (plan.record) root._bump(id)
         if (plan.unseen) root._markUnseen(id)
+        // Takeover: once the new id is in the history, before the old copy
+        // closes (a view's cleanup on the old id's removal then sees the new).
+        if (old !== -1) root.takenOver(old, id)
         // Quickshell never re-emits `notification` for a replaces_id: it updates
         // this object in place. Any changed field restarts the countdown (an OSD
         // that only changes a hint value must not expire mid-adjustment).
