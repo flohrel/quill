@@ -160,4 +160,36 @@ TestCase {
         var e = [{ kind: "group", name: "Ws" }, bind("Mod+1", "One"), bind("Mod+2", "Two")]
         compare(KB.buildGroups(e)[0].rows.length, 2)
     }
+
+    // --- filter, highlight, filter keys, columns ---
+
+    function grp(name, labels) { return { name: name, rows: labels.map(l => ({ keys: ["Super", "X"], label: l })) } }
+    function test_filter_matches_label_key_and_group() {
+        var g = [grp("Screenshots", ["Region", "Window"]), grp("Apps", ["Yazi scratch", "Terminal"])]
+        compare(KB.filterGroups(g, "YAZ").map(x => x.rows.map(r => r.label)), [["Yazi scratch"]])
+        compare(KB.countRows(KB.filterGroups(g, "screen")), 2)
+        compare(KB.countRows(KB.filterGroups(g, "super x")), 4)
+        compare(KB.filterGroups(g, "zzz").length, 0)
+        compare(KB.filterGroups(g, ""), g)
+    }
+    function test_highlight_escapes_and_marks() {
+        compare(KB.highlight("A <b> & yazi", "YA", "#7daea3"),
+                'A &lt;b&gt; &amp; <font color="#7daea3"><b>ya</b></font>zi')
+        compare(KB.highlight("Terminal", "", "#fff"), "Terminal")
+    }
+    function test_filter_chars() {
+        verify(KB.isFilterChar("a")); verify(KB.isFilterChar("é")); verify(KB.isFilterChar(" ")); verify(KB.isFilterChar("~"))
+        verify(!KB.isFilterChar("")); verify(!KB.isFilterChar("\t")); verify(!KB.isFilterChar("\r")); verify(!KB.isFilterChar("ab"))
+    }
+    function test_column_count() {
+        compare(KB.columnCount(1920), 4); compare(KB.columnCount(1366), 3)
+        compare(KB.columnCount(1000), 2); compare(KB.columnCount(600), 1)
+    }
+    function test_balance_keeps_order_and_evens_out() {
+        var g = [grp("a", new Array(10).fill("x")), grp("b", ["x"]), grp("c", ["x"]), grp("d", new Array(10).fill("x"))]
+        var cols = KB.balanceColumns(g, 2)
+        compare(cols.map(c => c.map(x => x.name)), [["a", "b"], ["c", "d"]])
+        compare(KB.balanceColumns(g, 9).length, 4)   // never more columns than groups
+        compare(KB.balanceColumns([], 4), [])
+    }
 }

@@ -422,3 +422,86 @@ function buildGroups(entries) {
     })
     return groups.map(function (g) { return { name: g.name, rows: collapseDigits(g.rows) } })
 }
+
+// --- Filter and layout --------------------------------------------------------
+
+// Case-insensitive substring over label, keys and group name; a group-name
+// hit keeps the whole group; groups left empty drop out.
+function filterGroups(groups, query) {
+    if (!query) return groups
+    var q = query.toLocaleLowerCase()
+    var out = []
+    groups.forEach(function (g) {
+        if (g.name.toLocaleLowerCase().indexOf(q) >= 0) { out.push(g); return }
+        var rows = g.rows.filter(function (r) {
+            return r.label.toLocaleLowerCase().indexOf(q) >= 0
+                || r.keys.join(" ").toLocaleLowerCase().indexOf(q) >= 0
+        })
+        if (rows.length) out.push({ name: g.name, rows: rows })
+    })
+    return out
+}
+
+function countRows(groups) {
+    return groups.reduce(function (n, g) { return n + g.rows.length }, 0)
+}
+
+function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+}
+
+// StyledText with the first case-insensitive match of query emphasised.
+function highlight(text, query, color) {
+    var at = query ? text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase()) : -1
+    if (at < 0) return escapeHtml(text)
+    var end = at + query.length
+    return escapeHtml(text.slice(0, at))
+        + "<font color=\"" + color + "\"><b>" + escapeHtml(text.slice(at, end)) + "</b></font>"
+        + escapeHtml(text.slice(end))
+}
+
+// One printable character (a plain space counts; tabs, newlines and
+// control characters don't).
+function isFilterChar(text) {
+    if (!text || Array.from(text).length !== 1) return false
+    if (text === " ") return true
+    return !/[\u0000-\u001f\u007f-\u009f]/.test(text) && !/\s/.test(text)
+}
+
+function columnCount(width) {
+    return width >= 1600 ? 4 : width >= 1200 ? 3 : width >= 800 ? 2 : 1
+}
+
+// Split groups (in order) into at most n contiguous columns, minimising the
+// tallest one. Height of a group = rows + 2 (heading + padding).
+function balanceColumns(groups, n) {
+    var k = Math.min(n, groups.length)
+    if (k === 0) return []
+    var h = groups.map(function (g) { return g.rows.length + 2 })
+    var prefix = [0]
+    h.forEach(function (x, i) { prefix.push(prefix[i] + x) })
+    function sum(a, b) { return prefix[b] - prefix[a] }        // groups [a, b)
+    var len = groups.length
+    // best[j][i]: minimal tallest column putting the first i groups in j columns
+    var best = [], cut = []
+    for (var j = 0; j <= k; j++) { best.push([]); cut.push([]) }
+    for (var i = 0; i <= len; i++) best[1][i] = sum(0, i)
+    for (j = 2; j <= k; j++) {
+        for (i = j; i <= len; i++) {
+            best[j][i] = Infinity
+            for (var s = j - 1; s < i; s++) {
+                var cost = Math.max(best[j - 1][s], sum(s, i))
+                if (cost < best[j][i]) { best[j][i] = cost; cut[j][i] = s }
+            }
+        }
+    }
+    var cols = []
+    var end = len
+    for (j = k; j >= 2; j--) {
+        var start = cut[j][end]
+        cols.unshift(groups.slice(start, end))
+        end = start
+    }
+    cols.unshift(groups.slice(0, end))
+    return cols
+}
