@@ -37,6 +37,15 @@ PanelWindow {
         }
     }
 
+    // `qs ipc call cheatsheet toggle`: the keybind cheatsheet (#15) on the
+    // targeted output.
+    Connections {
+        target: KeybindService
+        function onToggleRequested(screenName) {
+            if (screenName === bar.modelData.name) overlay.toggle("keybinds")
+        }
+    }
+
     // `qs ipc call notifications toggleHistory`: the history panel (#4) on
     // the targeted output.
     Connections {
@@ -121,6 +130,7 @@ PanelWindow {
     CalendarOverlay      { controller: overlay; barScreen: bar.modelData }
     ControlCenterOverlay { controller: overlay; barScreen: bar.modelData }
     PowerOverlay         { controller: overlay; barScreen: bar.modelData }
+    KeybindOverlay       { controller: overlay; barScreen: bar.modelData }
     NetworkPopup         { controller: overlay; barScreen: bar.modelData }
     BluetoothPopup       { controller: overlay; barScreen: bar.modelData }
     BatteryPopup         { controller: overlay; barScreen: bar.modelData }

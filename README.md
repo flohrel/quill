@@ -33,6 +33,9 @@ notification daemon, themed Gruvbox Material.
   you act on or clear them (quill advertises the `persistence` capability),
   so tools waiting on a notification (e.g. `notify-send -w` / `-A`) wait
   until then.
+- **Keybind cheatsheet:** every niri bind on one screen, grouped by the
+  `// ===== Section =====` comments in your niri config, in balanced
+  columns; start typing to filter. Opens over IPC from a key bind.
 - Event-driven services (D-Bus, udev, NetworkManager, PipeWire) — no polling
   loops.
 
@@ -75,8 +78,15 @@ binds {
     Mod+N    { spawn "qs" "ipc" "-p" "/path/to/quill" "call" "notifications" "toggleDnd"; }
     Mod+Shift+N { spawn "qs" "ipc" "-p" "/path/to/quill" "call" "notifications" "toggleHistory"; }
     Mod+Escape { spawn "qs" "ipc" "-p" "/path/to/quill" "call" "power" "toggle"; }
+    Mod+Shift+Slash { spawn "sh" "-c" "qs ipc -p /path/to/quill call cheatsheet toggle || niri msg action show-hotkey-overlay"; }
 }
 ```
+
+The keybind cheatsheet reads your niri config (`$NIRI_CONFIG`, else
+`$XDG_CONFIG_HOME/niri/config.kdl`, following `include` lines) each time it
+opens. Binds without a `hotkey-overlay-title` get a label from their action;
+`hotkey-overlay-title=null` hides a bind, as in niri's own overlay. The
+`|| niri msg …` fallback shows niri's overlay when quill isn't running.
 
 Volume keys: `wpctl set-volume @DEFAULT_AUDIO_SINK@` changes the default
 output's own level (the row under the mixer's master), not the master. To

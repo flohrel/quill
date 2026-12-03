@@ -63,4 +63,13 @@ TestCase {
         c.toggle("history")
         compare(c.rightPanelBottom, 0)
     }
+    // The keybind cheatsheet (#15) is full-screen, not a right-column panel.
+    function test_keybinds_is_not_a_right_panel() {
+        c.open("controlcenter")
+        c.rightPanelBottom = 120
+        c.open("keybinds")
+        compare(c.active, "keybinds")
+        compare(c.rightPanelBottom, 0)
+        compare(c.rightPanels.indexOf("keybinds"), -1)
+    }
 }

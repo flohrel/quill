@@ -5,7 +5,7 @@ import QtQuick
 // ("" when nothing is open); overlays bind their visibility to it and
 // pills toggle it.
 QtObject {
-    property string active: ""   // "" | "calendar" | "controlcenter" | "power" | "network" | "bluetooth" | "battery" | "tray" | "media" | "history"
+    property string active: ""   // "" | "calendar" | "controlcenter" | "power" | "network" | "bluetooth" | "battery" | "tray" | "media" | "history" | "keybinds"
     readonly property bool isOpen: active !== ""
 
     // Bottom edge (window y) of the open right-column panel, so the
