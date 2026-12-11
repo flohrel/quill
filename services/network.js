@@ -33,6 +33,11 @@ function sortNetworks(list) {
     return out
 }
 
+// Drops quill's own hotspot (#8): NetworkManager lists it as a connected network.
+function withoutSsid(list, ssid) {
+    return list.filter(function (n) { return n.name !== ssid })
+}
+
 // True when two network lists hold the same set of SSIDs (order ignored).
 // Lets the service keep its existing array across scan ticks that only update
 // signal strengths, so the ListView never recreates delegates (which would
@@ -59,12 +64,14 @@ function wifiIconState(enabled, connected, strength) {
 // Bar network group: one entry per active connection, never empty.
 // Ethernet when any physical wired device is connected; wifi whenever the
 // radio is on (its glyph shows signal or disconnected); "offline" otherwise.
-// Airplane mode (#11) leads the group and replaces the offline fallback.
-function networkGroup(wiredConnected, wifiEnabled, vpnConnected, airplane) {
+// Airplane mode (#11) leads the group and replaces the offline fallback. A
+// running hotspot (#8) uses the Wi-Fi radio, so it takes the wifi entry's place.
+function networkGroup(wiredConnected, wifiEnabled, vpnConnected, airplane, hotspot) {
     var out = []
     if (airplane) out.push("airplane")
     if (wiredConnected) out.push("ethernet")
-    if (wifiEnabled) out.push("wifi")
+    if (hotspot) out.push("hotspot")
+    else if (wifiEnabled) out.push("wifi")
     if (out.length === 0) out.push("offline")
     if (vpnConnected) out.push("vpn")      // NM state, truthful even with no link (#9)
     return out

@@ -24,7 +24,10 @@ case "$*" in
     *"connection.type,802-11-wireless.mode connection show id quill-hotspot"*) show "$T/profile" ;;
     *"802-11-wireless-security.psk connection show id quill-hotspot"*) show "$T/psk" ;;
     *"GENERAL.STATE connection show id quill-hotspot"*) show "$T/constate" ;;
-    *"connection up id quill-hotspot"*) exit "$(cat "$T/up-exit")" ;;
+    *"connection up id quill-hotspot"*)
+        [ -f "$T/up-slow" ] && { touch "$T/up-began"; sleep 1; }
+        touch "$T/up-finished"
+        exit "$(cat "$T/up-exit")" ;;
     *"connection down id quill-hotspot"*) exit "$(cat "$T/down-exit")" ;;
     *"connection delete id quill-hotspot"*) rm -f "$T/profile" "$T/psk" ;;
     *) echo "fake nmcli: unexpected: $*" >&2; exit 99 ;;
@@ -37,7 +40,7 @@ FAKE
 chmod +x "$T/bin/nmcli" "$T/bin/qrencode"
 
 reset() {
-    rm -f "$T/profile" "$T/psk" "$T/stdin" "$T/constate" "$T/edit-broken"
+    rm -f "$T/profile" "$T/psk" "$T/stdin" "$T/constate" "$T/edit-broken" "$T"/up-*
     : > "$T/argv"
     echo yes > "$T/ap"
     echo "30 (disconnected)" > "$T/devstate"
@@ -113,6 +116,16 @@ t="activation failure is reported"; reset
 echo 4 > "$T/up-exit"
 run start quill-hotspot wlan0
 is "$t" "$code" 4
+
+t="cancelling a start takes nmcli down with it"; reset
+profile 802-11-wireless ap; echo oldpassword > "$T/psk"; touch "$T/up-slow"
+PATH="$T/bin:$PATH" sh "$script" start quill-hotspot wlan0 & pid=$!
+tries=40
+while [ ! -f "$T/up-began" ] && [ "$tries" -gt 0 ]; do sleep 0.05; tries=$((tries - 1)); done
+kill "$pid"; wait "$pid"; code=$?
+is "$t (exit)" "$code" 143
+sleep 1.2
+is "$t" "$([ -f "$T/up-finished" ] && echo finished)" ""
 
 t="stop"; reset
 profile 802-11-wireless ap

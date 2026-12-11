@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Networking
+import qs.config   // qmllint disable import
 import "network.js" as Net
 
 // Wifi backend: wraps Quickshell.Networking (native NetworkManager binding).
@@ -49,7 +50,7 @@ Singleton {
     }
     function rebuildNetworks() {
         var ns = (wifiDevice && wifiDevice.networks) ? wifiDevice.networks.values : []
-        var next = Net.sortNetworks(ns)
+        var next = Net.sortNetworks(Net.withoutSsid(ns, Config.hotspot.name))
         if (Net.sameNetworkSet(next, networks)) return   // same SSID set → keep array, preserve delegates
         if (holdList) { pendingNetworks = next; return }  // typing in progress → defer the swap
         networks = next

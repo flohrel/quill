@@ -1,0 +1,154 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.config     // qmllint disable import
+import qs.services   // qmllint disable import
+import "hotspot.js" as Hot
+
+// Wi-Fi hotspot (#8): one saved NetworkManager profile, run through
+// scripts/hotspot.sh because Quickshell.Networking can't create or start an
+// access point. Decisions are pure (hotspot.js); this singleton runs the
+// commands and reports what NetworkManager says. The radio goes through
+// NetworkService, so the latch and airplane mode see an ordinary Wi-Fi change.
+//
+// The password is held only while a page shows it. Never log script output.
+Singleton {
+    id: root
+
+    property var state: Hot.defaults()
+    property bool supported: true        // until the adapter says otherwise
+    readonly property string phase: state.phase
+    readonly property bool on: phase === "on"
+    readonly property bool holdsRadio: Hot.holdsRadio(phase)
+    readonly property string iface: NetworkService.wifiDevice ? NetworkService.wifiDevice.name : ""
+    readonly property var row: Hot.hubRow(phase, iface !== "", supported)
+
+    function toggle() {
+        if (!row.enabled && !holdsRadio) return
+        _dispatch({ type: "toggle", wifiOn: NetworkService.wifiEnabled })
+    }
+
+    function _dispatch(ev) {
+        var r = Hot.next(state, ev)
+        state = r.state
+        r.commands.forEach(_run)
+    }
+    function _run(cmd) {
+        switch (cmd) {
+        case "radioOn":  NetworkService.setWifiEnabled(true); break
+        case "radioOff": NetworkService.setWifiEnabled(false); break
+        case "start":    startProc.running = true; break
+        case "stop":     // cancelling: stop only once the start is really over
+            if (startProc.running) startProc.running = false
+            else stopProc.running = true
+            break
+        }
+    }
+    function _script(args) { return ["sh", Quickshell.shellDir + "/scripts/hotspot.sh"].concat(args) }
+
+    Process {
+        id: startProc
+        command: root._script(["start", Config.hotspot.name, root.iface])
+        onExited: (exitCode) => {
+            if (exitCode !== 0 && root.phase === "starting")
+                console.warn("HotspotService: start failed, exit code", exitCode)
+            root._dispatch({ type: "startExit", code: exitCode })
+            if (root.phase === "stopping") stopProc.running = true   // it was cancelled
+            root.refresh()
+        }
+    }
+    Process {
+        id: stopProc
+        command: root._script(["stop", Config.hotspot.name])
+        onExited: (exitCode) => {
+            if (exitCode !== 0) console.warn("HotspotService: stop failed, exit code", exitCode)
+            root._dispatch({ type: "stopExit", code: exitCode })
+            root.refresh()
+        }
+    }
+
+    // ---- live state: any NM event → debounced check. No polling loop.
+    // A check that began before the phase last changed is out of date (a "no"
+    // from before a start would switch a running hotspot off): run it again.
+    property int _phaseSerial: 0
+    property int _checkSerial: 0
+    property bool _dirty: false
+    onPhaseChanged: _phaseSerial++
+
+    function refresh() {
+        if (activeProc.running) { _dirty = true; return }
+        _dirty = false
+        _checkSerial = _phaseSerial
+        activeProc.running = true
+    }
+    Process {
+        id: activeProc
+        command: root._script(["active", Config.hotspot.name])
+        stdout: StdioCollector { id: activeOut }
+        onExited: {
+            var answer = activeOut.text.trim()
+            if (root._checkSerial !== root._phaseSerial) root._dirty = true
+            else if (answer === "yes" || answer === "no") root._dispatch({ type: "ap", active: answer === "yes" })
+            if (root._dirty) Qt.callLater(root.refresh)
+        }
+    }
+    Process {
+        id: monitorProc
+        command: ["nmcli", "monitor"]
+        running: true
+        stdout: SplitParser { onRead: debounce.restart() }
+        onExited: monitorRestart.start()
+    }
+    Timer { id: debounce; interval: Config.hotspot.refreshDebounceMs; onTriggered: root.refresh() }
+    Timer { id: monitorRestart; interval: 2000; onTriggered: monitorProc.running = true }
+    Component.onCompleted: refresh()
+
+    onIfaceChanged: {
+        supported = true
+        if (iface !== "") supportedProc.running = true
+    }
+    Process {
+        id: supportedProc
+        command: root._script(["supported", root.iface])
+        onExited: (exitCode) => root.supported = exitCode === 0
+    }
+
+    // ---- password + QR code, only while a page shows them. Counted: there is
+    // one NetworkPopup per screen.
+    property int _detailUsers: 0
+    readonly property bool _detailsLive: _detailUsers > 0 && on
+    property string password: ""
+    property var qr: []
+
+    function wantDetails() { _detailUsers++ }
+    function releaseDetails() { _detailUsers = Math.max(0, _detailUsers - 1) }
+
+    on_DetailsLiveChanged: {
+        password = ""
+        qr = []
+        if (_detailsLive) passwordProc.running = true
+    }
+    Process {
+        id: passwordProc
+        command: root._script(["password", Config.hotspot.name])
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!root._detailsLive) return
+                root.password = this.text.replace(/\n$/, "")
+                if (root.password !== "") { qrProc.stdinEnabled = true; qrProc.running = true }
+            }
+        }
+    }
+    Process {
+        id: qrProc
+        command: root._script(["qr"])
+        onStarted: {
+            write(Hot.wifiPayload(Config.hotspot.name, root.password))
+            stdinEnabled = false   // closes stdin, so qrencode sees the end
+        }
+        stdout: StdioCollector {
+            onStreamFinished: if (root._detailsLive) root.qr = Hot.parseQr(this.text)
+        }
+    }
+}

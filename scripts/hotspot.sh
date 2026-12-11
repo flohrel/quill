@@ -73,7 +73,12 @@ start() {
         own) [ -n "$(read_password "$1" 2>/dev/null)" ] || set_password "$1" || return 22 ;;
         *) return 20 ;;
     esac
-    nmcli --wait 20 connection up id "$1" ifname "$2" >/dev/null
+    # In the background so that cancelling (SIGTERM) also ends nmcli: left
+    # alone, it could still bring the hotspot up after the stop that follows.
+    nmcli --wait 20 connection up id "$1" ifname "$2" >/dev/null &
+    up=$!
+    trap 'kill "$up" 2>/dev/null; exit 143' TERM
+    wait "$up"
 }
 
 stop() {
