@@ -106,11 +106,14 @@ Singleton {
 
     onIfaceChanged: {
         supported = true
-        if (iface !== "") supportedProc.running = true
+        if (iface === "") return
+        // Set here, not bound: a command bound to `iface` still holds the old
+        // name while this handler runs.
+        supportedProc.command = _script(["supported", iface])
+        supportedProc.running = true
     }
     Process {
         id: supportedProc
-        command: root._script(["supported", root.iface])
         onExited: (exitCode) => root.supported = exitCode === 0
     }
 
