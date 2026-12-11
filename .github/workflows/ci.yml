@@ -38,7 +38,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
 
       - name: Shellcheck launch scripts
-        run: shellcheck quill-launch.sh quill-test.sh
+        run: shellcheck quill-launch.sh quill-test.sh scripts/hotspot.sh
 
   build-plugin:
     # Doubles as the "can a stranger build this" smoke test.
