@@ -9,7 +9,7 @@ TestCase {
     function toggle(wifiOn) { return { type: "toggle", wifiOn: wifiOn } }
     function startExit(code) { return { type: "startExit", code: code } }
     function stopExit(code) { return { type: "stopExit", code: code } }
-    function ap(active) { return { type: "ap", active: active } }
+    function ap(active, other) { return { type: "ap", active: active, other: other === true } }
 
     function test_defaults() { compare(H.defaults(), st("off", false)) }
 
@@ -33,7 +33,9 @@ TestCase {
             { tag: "stopped, radio was off",      from: st("stopping", true),  ev: stopExit(0),   to: st("off", false),      cmds: ["radioOff"] },
             { tag: "stopped, radio was on",       from: st("stopping", false), ev: stopExit(0),   to: st("off", false),      cmds: [] },
             { tag: "stop failed",                 from: st("stopping", true),  ev: stopExit(1),   to: st("on", true),        cmds: [] },
-            { tag: "ended outside quill",         from: st("on", true),        ev: ap(false),     to: st("off", false),      cmds: [] },
+            { tag: "ended outside, radio was off", from: st("on", true),       ev: ap(false),     to: st("off", false),      cmds: ["radioOff"] },
+            { tag: "ended outside, radio was on", from: st("on", false),       ev: ap(false),     to: st("off", false),      cmds: [] },
+            { tag: "another network took over",   from: st("on", true),        ev: ap(false, true), to: st("off", false),    cmds: [] },
             { tag: "started outside quill",       from: st("off", false),      ev: ap(true),      to: st("on", false),       cmds: [] },
             { tag: "failed, then seen running",   from: st("failed", false),   ev: ap(true),      to: st("on", false),       cmds: [] },
             { tag: "still on",                    from: st("on", true),        ev: ap(true),      to: st("on", true),        cmds: [] },

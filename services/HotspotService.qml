@@ -89,7 +89,7 @@ Singleton {
         onExited: {
             var answer = activeOut.text.trim()
             if (root._checkSerial !== root._phaseSerial) root._dirty = true
-            else if (answer === "yes" || answer === "no") root._dispatch({ type: "ap", active: answer === "yes" })
+            else if (answer !== "") root._dispatch({ type: "ap", active: answer === "yes", other: answer === "other" })
             if (root._dirty) Qt.callLater(root.refresh)
         }
     }

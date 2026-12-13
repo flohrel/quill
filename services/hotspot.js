@@ -5,7 +5,7 @@
 // feeds it events and runs the commands it returns.
 
 // restoreRadio: quill switched the Wi-Fi radio on for this start, so it
-// switches it off again when the user stops the hotspot (or it can't start).
+// switches it off again when the hotspot ends (or can't start).
 function defaults() { return { phase: "off", restoreRadio: false } }
 
 function _step(phase, restoreRadio, commands) {
@@ -30,7 +30,9 @@ function next(state, ev) {
         if (phase !== "stopping") break
         return ev.code === 0 ? _step("off", false, restoreCmds) : _step("on", restore)
     case "ap":          // what NetworkManager reports; quill's own start/stop in progress wins
-        if (phase === "on" && !ev.active) return _step("off", false)
+        // Ended outside quill: the radio goes back as it was, unless another
+        // network is using it now.
+        if (phase === "on" && !ev.active) return _step("off", false, ev.other ? [] : restoreCmds)
         if (idle && ev.active) return _step("on", false)
         break
     }

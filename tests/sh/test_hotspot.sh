@@ -21,6 +21,7 @@ case "$*" in
     *"connection edit id quill-hotspot"*)
         cat > "$T/stdin"
         [ -f "$T/edit-broken" ] || sed -n 's/^set 802-11-wireless-security.psk //p' "$T/stdin" > "$T/psk" ;;
+    *"-f TYPE,STATE,NAME connection show --active"*) cat "$T/actives" 2>/dev/null ;;
     *"connection.type,802-11-wireless.mode connection show id quill-hotspot"*) show "$T/profile" ;;
     *"802-11-wireless-security.psk connection show id quill-hotspot"*) show "$T/psk" ;;
     *"GENERAL.STATE connection show id quill-hotspot"*) show "$T/constate" ;;
@@ -40,7 +41,7 @@ FAKE
 chmod +x "$T/bin/nmcli" "$T/bin/qrencode"
 
 reset() {
-    rm -f "$T/profile" "$T/psk" "$T/stdin" "$T/constate" "$T/edit-broken" "$T"/up-*
+    rm -f "$T/profile" "$T/psk" "$T/stdin" "$T/constate" "$T/edit-broken" "$T"/up-* "$T/actives"
     : > "$T/argv"
     echo yes > "$T/ap"
     echo "30 (disconnected)" > "$T/devstate"
@@ -144,6 +145,15 @@ echo activated > "$T/constate"
 run active quill-hotspot; is "$t (up)" "$out/$code" "yes/0"
 profile 802-11-wireless infrastructure
 run active quill-hotspot; is "$t (not a hotspot)" "$out/$code" "no/0"
+profile 802-11-wireless ap; echo deactivating > "$T/constate"
+printf '%s\n' "802-3-ethernet:activated:Wired" "802-11-wireless:deactivating:quill-hotspot" > "$T/actives"
+run active quill-hotspot; is "$t (going down)" "$out/$code" "no/0"
+for state in unknown activating activated; do
+    printf '%s\n' "802-11-wireless:$state:Home: 5G" "802-11-wireless:deactivating:quill-hotspot" > "$T/actives"
+    run active quill-hotspot; is "$t (another network $state)" "$out/$code" "other/0"
+done
+echo "802-11-wireless:deactivating:Home" > "$T/actives"
+run active quill-hotspot; is "$t (another network leaving)" "$out/$code" "no/0"
 
 t="supported"; reset
 run supported wlan0; is "$t (yes)" "$code" 0

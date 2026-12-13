@@ -2,7 +2,8 @@
 # quill's Wi-Fi hotspot: one saved NetworkManager profile, driven by nmcli.
 #
 #   hotspot.sh supported IFACE    exit 0 if the adapter can be an access point
-#   hotspot.sh active NAME        prints yes or no
+#   hotspot.sh active NAME        prints yes, other (the adapter is on, or joining,
+#                                 another network) or no
 #   hotspot.sh start NAME IFACE   creates the profile on first use
 #   hotspot.sh stop NAME          also succeeds when it isn't running
 #   hotspot.sh password NAME      prints the password
@@ -91,7 +92,17 @@ stop() {
 active() {
     [ "$(profile_kind "$1")" = own ] &&
         [ "$(nmcli -g GENERAL.STATE connection show id "$1" 2>/dev/null)" = activated ] &&
-        echo yes || echo no
+        echo yes && return
+    # A network being joined is listed before the hotspot has finished leaving.
+    nmcli -t -e no -f TYPE,STATE,NAME connection show --active 2>/dev/null | {
+        while IFS=: read -r type state name; do
+            case $type:$state in
+                802-11-wireless:deactivat*) ;;
+                802-11-wireless:*) [ "$name" = "$1" ] || { echo other; exit; } ;;
+            esac
+        done
+        echo no
+    }
 }
 
 case "${1:-}:$#" in
