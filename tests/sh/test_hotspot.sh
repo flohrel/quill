@@ -7,7 +7,8 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 export T
 export HOTSPOT_READY_TRIES=2
-mkdir "$T/bin" "$T/empty"
+export HOME="$T/user"; unset XDG_CACHE_HOME
+mkdir -p "$T/bin" "$T/empty" "$T/user/.cache"
 fails=0
 
 cat > "$T/bin/nmcli" <<'FAKE'
@@ -20,6 +21,8 @@ case "$*" in
     *"connection add "*) printf '802-11-wireless\nap\n' > "$T/profile" ;;
     *"connection edit id quill-hotspot"*)
         cat > "$T/stdin"
+        # Like the real one: every line typed is kept in a history file.
+        [ -d "${XDG_CACHE_HOME:-$HOME/.cache}" ] && cat "$T/stdin" >> "${XDG_CACHE_HOME:-$HOME/.cache}/nmcli-history"
         [ -f "$T/edit-broken" ] || sed -n 's/^set 802-11-wireless-security.psk //p' "$T/stdin" > "$T/psk" ;;
     *"-f TYPE,STATE,NAME connection show --active"*) cat "$T/actives" 2>/dev/null ;;
     *"connection.type,802-11-wireless.mode connection show id quill-hotspot"*) show "$T/profile" ;;
@@ -71,6 +74,7 @@ pw=$(cat "$T/psk" 2>/dev/null)
 is "$t (format)" "$(printf '%s\n' "$pw" | grep -cE '^[A-HJ-NP-Za-km-z2-9]{12}$')" 1
 if [ -n "$pw" ]; then hasnt "$t" "$pw"; fi
 is "$t (output)" "$out$(cat "$T/err")" ""
+is "$t (nmcli history)" "$(cat "$HOME/.cache/nmcli-history" 2>/dev/null)" ""
 run password quill-hotspot
 is "$t (password)" "$out" "$pw"
 reset; run start quill-hotspot wlan0

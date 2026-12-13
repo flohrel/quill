@@ -31,11 +31,13 @@ ap") echo own ;;
 
 read_password() { nmcli -s -e no -g 802-11-wireless-security.psk connection show id "$1"; }
 
-# `connection edit` can exit 0 after an error, so read the password back.
+# `connection edit` saves every line it reads, the password too, to a history
+# file in the cache directory: give it none. It can also exit 0 after an error,
+# so read the password back.
 set_password() {
     pw=$(tr -dc 'A-HJ-NP-Za-km-z2-9' < /dev/urandom | head -c 12)
     printf 'set 802-11-wireless-security.psk %s\nsave persistent\nquit\n' "$pw" |
-        nmcli connection edit id "$1" >/dev/null 2>&1
+        XDG_CACHE_HOME=/dev/null nmcli connection edit id "$1" >/dev/null 2>&1
     [ "$(read_password "$1" 2>/dev/null)" = "$pw" ]
 }
 
