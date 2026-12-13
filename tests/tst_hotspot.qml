@@ -9,6 +9,7 @@ TestCase {
     function toggle(wifiOn) { return { type: "toggle", wifiOn: wifiOn } }
     function startExit(code) { return { type: "startExit", code: code } }
     function stopExit(code) { return { type: "stopExit", code: code } }
+    readonly property var cableLost: ({ type: "cableLost" })
     function ap(active, other) { return { type: "ap", active: active, other: other === true } }
 
     function test_defaults() { compare(H.defaults(), st("off", false)) }
@@ -29,6 +30,9 @@ TestCase {
             { tag: "late start after stop",       from: st("off", false),      ev: startExit(0),  to: st("off", false),      cmds: [] },
             { tag: "turn off, radio was off",     from: st("on", true),        ev: toggle(true),  to: st("stopping", true),  cmds: ["stop"] },
             { tag: "turn off, radio was on",      from: st("on", false),       ev: toggle(true),  to: st("stopping", false), cmds: ["stop"] },
+            { tag: "cable gone while on",         from: st("on", true),        ev: cableLost,     to: st("stopping", true),  cmds: ["stop"] },
+            { tag: "cable gone while off",        from: st("off", false),      ev: cableLost,     to: st("off", false),      cmds: [] },
+            { tag: "cable gone while starting",   from: st("starting", true),  ev: cableLost,     to: st("starting", true),  cmds: [] },
             { tag: "toggle while stopping",       from: st("stopping", true),  ev: toggle(true),  to: st("stopping", true),  cmds: [] },
             { tag: "stopped, radio was off",      from: st("stopping", true),  ev: stopExit(0),   to: st("off", false),      cmds: ["radioOff"] },
             { tag: "stopped, radio was on",       from: st("stopping", false), ev: stopExit(0),   to: st("off", false),      cmds: [] },
@@ -72,13 +76,23 @@ TestCase {
         compare(H.hubRow("failed", true, true), { enabled: true, status: "Couldn't start" })
     }
     function test_pageLine() {
-        compare(H.pageLine("off", true, false), "Shares your wired connection.")
-        compare(H.pageLine("off", true, true), "Shares your wired connection. Wi-Fi disconnects while it's on.")
-        compare(H.pageLine("starting", true, true), "Starting…")
-        compare(H.pageLine("on", true, false), "Sharing Ethernet")
-        compare(H.pageLine("on", false, false), "No wired connection to share")
-        compare(H.pageLine("stopping", true, false), "Stopping…")
-        compare(H.pageLine("failed", true, false), "Couldn't start")
+        compare(H.pageLine("off", true, false, false), "Shares your wired connection.")
+        compare(H.pageLine("off", true, true, false), "Shares your wired connection. Wi-Fi disconnects while it's on.")
+        compare(H.pageLine("starting", true, true, false), "Starting…")
+        compare(H.pageLine("on", true, false, false), "Sharing Ethernet")
+        compare(H.pageLine("stopping", true, false, false), "Stopping…")
+        compare(H.pageLine("failed", true, false, false), "Couldn't start")
+    }
+    function test_pageLine_without_cable() {
+        compare(H.pageLine("off", false, true, false), "Connect a cable to share.")
+        compare(H.pageLine("on", false, false, false), "No wired connection. Stopping in a few seconds…")
+        compare(H.pageLine("off", false, false, true), "Stopped: no wired connection. Connect a cable to share.")
+        compare(H.pageLine("off", true, false, true), "Shares your wired connection.")   // cable back
+    }
+    function test_canToggle() {
+        var phases = ["off", "starting", "on", "stopping", "failed"]
+        compare(phases.map(function (p) { return H.canToggle(p, true) }), [true, true, true, false, true])
+        compare(phases.map(function (p) { return H.canToggle(p, false) }), [false, true, true, false, false])
     }
 
     // ---- QR code ----

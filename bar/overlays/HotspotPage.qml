@@ -11,6 +11,7 @@ Item {
     id: page
     property var popup
     property bool showPassword: false
+    readonly property bool sharing: HotspotService.on && WiredService.anyConnected
 
     implicitHeight: col.implicitHeight
     onVisibleChanged: showPassword = false
@@ -30,6 +31,8 @@ Item {
             }
             ToggleSwitch {
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                enabled: HotspotService.canToggle
+                opacity: enabled ? 1 : 0.5
                 checked: Hot.switchOn(HotspotService.phase)
                 onToggled: HotspotService.toggle()
             }
@@ -37,15 +40,17 @@ Item {
 
         Text {
             width: parent.width; wrapMode: Text.WordWrap
-            text: Hot.pageLine(HotspotService.phase, WiredService.anyConnected, NetworkService.connected)
+            text: Hot.pageLine(HotspotService.phase, WiredService.anyConnected, NetworkService.connected,
+                               HotspotService.stoppedForCable)
             font.pixelSize: 11
-            color: HotspotService.phase === "failed" ? Theme.error : Theme.foregroundDim
+            color: HotspotService.phase === "failed" ? Theme.error
+                 : HotspotService.on && !page.sharing ? Theme.warning : Theme.foregroundDim
         }
 
         QrCode {
             id: code
             anchors.horizontalCenter: parent.horizontalCenter
-            matrix: HotspotService.qr
+            matrix: page.sharing ? HotspotService.qr : []
             moduleSize: Config.hotspot.qrModuleSize
             light: Config.hotspot.qrLight
             dark: Config.hotspot.qrDark
@@ -58,7 +63,7 @@ Item {
 
         Column {
             width: parent.width
-            visible: HotspotService.on
+            visible: page.sharing
 
             Item {
                 width: parent.width; height: 22

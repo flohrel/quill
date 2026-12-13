@@ -23,6 +23,9 @@ function next(state, ev) {
                                    : _step("starting", true, ["radioOn", "start"])
         if (phase !== "stopping") return _step("stopping", restore, ["stop"])
         break
+    case "cableLost":   // no wired connection for a while: nothing left to share
+        if (phase === "on") return _step("stopping", restore, ["stop"])
+        break
     case "startExit":   // after a cancel the phase is already "stopping": ignored
         if (phase !== "starting") break
         return ev.code === 0 ? _step("on", restore) : _step("failed", false, restoreCmds)
@@ -50,11 +53,20 @@ function hubRow(phase, hasAdapter, supported) {
     return { enabled: true, status: _labels[phase] }
 }
 
-function pageLine(phase, wiredConnected, wifiConnected) {
+// stoppedForCable: the hotspot last ended because the cable was out.
+function pageLine(phase, wiredConnected, wifiConnected, stoppedForCable) {
+    if (phase === "off" && !wiredConnected)
+        return (stoppedForCable ? "Stopped: no wired connection. " : "") + "Connect a cable to share."
     if (phase === "off")
         return "Shares your wired connection." + (wifiConnected ? " Wi-Fi disconnects while it's on." : "")
-    if (phase === "on") return wiredConnected ? "Sharing Ethernet" : "No wired connection to share"
+    if (phase === "on")
+        return wiredConnected ? "Sharing Ethernet" : "No wired connection. Stopping in a few seconds…"
     return _labels[phase]
+}
+
+// Starting needs a cable; switching off always works.
+function canToggle(phase, wiredConnected) {
+    return switchOn(phase) || (phase !== "stopping" && wiredConnected)
 }
 
 // Text of a Wi-Fi QR code. \ ; , : and " are escaped with a backslash.

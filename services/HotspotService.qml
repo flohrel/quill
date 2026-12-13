@@ -24,8 +24,10 @@ Singleton {
     readonly property string iface: NetworkService.wifiDevice ? NetworkService.wifiDevice.name : ""
     readonly property var row: Hot.hubRow(phase, iface !== "", supported)
 
+    readonly property bool canToggle: Hot.canToggle(phase, WiredService.anyConnected)
+
     function toggle() {
-        if (!row.enabled && !holdsRadio) return
+        if (!canToggle || (!row.enabled && !holdsRadio)) return
         _dispatch({ type: "toggle", wifiOn: NetworkService.wifiEnabled })
     }
 
@@ -74,7 +76,10 @@ Singleton {
     property int _phaseSerial: 0
     property int _checkSerial: 0
     property bool _dirty: false
-    onPhaseChanged: _phaseSerial++
+    onPhaseChanged: {
+        _phaseSerial++
+        if (phase === "starting" || phase === "on") stoppedForCable = false
+    }
 
     function refresh() {
         if (activeProc.running) { _dirty = true; return }
@@ -115,6 +120,20 @@ Singleton {
     Process {
         id: supportedProc
         onExited: (exitCode) => root.supported = exitCode === 0
+    }
+
+    // ---- cable out: without a wired connection there is nothing to share, and
+    // the hotspot keeps this machine off Wi-Fi. Waits a little, for a replug.
+    property bool stoppedForCable: false
+    readonly property bool _cableMissing: on && !WiredService.anyConnected
+    on_CableMissingChanged: _cableMissing ? cableTimer.restart() : cableTimer.stop()
+    Timer {
+        id: cableTimer
+        interval: Config.hotspot.cableGraceMs
+        onTriggered: {
+            root.stoppedForCable = true
+            root._dispatch({ type: "cableLost" })
+        }
     }
 
     // ---- password + QR code, only while a page shows them. Counted: there is
