@@ -10,6 +10,7 @@ export HOTSPOT_READY_TRIES=2
 export HOME="$T/user"; unset XDG_CACHE_HOME
 mkdir -p "$T/bin" "$T/empty" "$T/user/.cache"
 fails=0
+trap '' PIPE   # as under git hooks and some process launchers
 
 cat > "$T/bin/nmcli" <<'FAKE'
 #!/bin/sh

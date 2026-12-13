@@ -35,7 +35,9 @@ read_password() { nmcli -s -e no -g 802-11-wireless-security.psk connection show
 # file in the cache directory: give it none. It can also exit 0 after an error,
 # so read the password back.
 set_password() {
-    pw=$(tr -dc 'A-HJ-NP-Za-km-z2-9' < /dev/urandom | head -c 12)
+    # A fixed amount of randomness (about 110 usable characters), read to the
+    # end: cutting tr short makes it complain where SIGPIPE is ignored.
+    pw=$(head -c 512 /dev/urandom | tr -dc 'A-HJ-NP-Za-km-z2-9' | cut -c 1-12)
     printf 'set 802-11-wireless-security.psk %s\nsave persistent\nquit\n' "$pw" |
         XDG_CACHE_HOME=/dev/null nmcli connection edit id "$1" >/dev/null 2>&1
     [ "$(read_password "$1" 2>/dev/null)" = "$pw" ]
