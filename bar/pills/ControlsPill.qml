@@ -114,6 +114,7 @@ Rectangle {
                 if (kind === "offline") return "\u{F0551}"
                 if (kind === "vpn") return "\u{F0582}"
                 if (kind === "airplane") return "\u{F001D}"
+                if (kind === "hotspot") return "\u{F0003}"
                 var st = wifiState
                 return st === "l4" ? "\u{F0928}"
                      : st === "l3" ? "\u{F0925}"
@@ -126,7 +127,7 @@ Rectangle {
                 anchors.centerIn: parent
                 spacing: 6
                 Repeater {
-                    model: Net.networkGroup(WiredService.anyConnected, NetworkService.wifiEnabled, VpnService.connected, AirplaneService.active)
+                    model: Net.networkGroup(WiredService.anyConnected, NetworkService.wifiEnabled, VpnService.connected, AirplaneService.active, HotspotService.inUse)
                     Text {
                         required property string modelData
                         text: netGroup.glyph(modelData)

@@ -17,6 +17,9 @@ notification daemon, themed Gruvbox Material.
 - **Network hub:** wired and Wi-Fi in one place (scan, connect, passwords,
   details, forget), plus VPN status and connect/disconnect for
   NetworkManager VPN profiles.
+- **Wi-Fi hotspot:** share the wired connection from the network hub; phones
+  join by QR code and rejoin by themselves next time. It stops when the cable
+  stays out, and the Wi-Fi radio goes back as it was.
 - **Airplane mode** that remembers which radios you kept on, with an IPC
   toggle for a key bind.
 - **Bluetooth:** device list, pairing, connect/disconnect.
@@ -49,6 +52,8 @@ notification daemon, themed Gruvbox Material.
   under `/sys/class/backlight` is used); `loginctl` and `swaylock` for the
   power menu; `swww` + ImageMagick (`magick`) for the power menu's blurred
   backdrop (optional); `busctl` to detect another notification daemon
+- `qrencode` (optional) for the hotspot's QR code; without it the page shows
+  only the name and password
 - A [Nerd Font](https://www.nerdfonts.com) for glyphs
 - CMake and a C++ toolchain to build the niri IPC plugin
 
@@ -105,6 +110,17 @@ quill becomes your notification daemon when `org.freedesktop.Notifications`
 is free. If another daemon already owns it, quill leaves it alone and logs a
 warning; set `notifications.enabled: false` in `config/Config.qml` to turn
 quill's daemon off.
+
+### Hotspot and your firewall
+
+NetworkManager gives hotspot clients addresses in `10.42.0.0/24` and adds its
+own rules, but a firewall that drops by default still blocks them: they join
+and get no internet. Allow these from that subnet:
+
+- incoming UDP 53 and 67, and TCP 53 (DNS and address renewal);
+- forwarded traffic, with replies (established, related) let back in.
+
+While a full-tunnel VPN is connected, hotspot clients go out through it too.
 
 ## Configuration
 

@@ -7,7 +7,7 @@ import "../notifications"
 
 // Network hub popup. Summoned by the ControlsPill network group. A plain menu
 // of connection types (level 0); each row slides to its submenu (level 1:
-// Wi-Fi or Ethernet); the Wi-Fi gear slides to a per-network detail (level 2).
+// Wi-Fi, Ethernet, Hotspot or VPN); the Wi-Fi gear slides to a per-network detail (level 2).
 // Exclusive keyboard focus so the NetworkRow password field can be typed
 // (the OnDemand inline-panel approach lost focus). Esc / click-outside dismiss.
 PanelWindow {
@@ -16,7 +16,7 @@ PanelWindow {
     property var barScreen
     screen: barScreen
 
-    // navigation state: page = "hub" | "wifi" | "ethernet" | "vpn"; detailNet → level 2
+    // navigation state: page = "hub" | "wifi" | "ethernet" | "hotspot" | "vpn"; detailNet → level 2
     property string page: "hub"
     property var detailNet: null
     readonly property int level: detailNet ? 2 : (page === "hub" ? 0 : 1)
@@ -37,14 +37,21 @@ PanelWindow {
 
     visible: controller && controller.active === "network"
     onVisibleChanged: {
-        if (visible) {
-            NetworkService.startScan()
-        } else {
-            NetworkService.stopScan()
+        if (!visible) {
             NetworkService.setHold(false)
             popup.resetPages()               // always reopen on the hub
         }
     }
+
+    // Scan while open, except while the hotspot has the radio (#8).
+    readonly property bool scanWanted: visible && !HotspotService.inUse
+    onScanWantedChanged: scanWanted ? NetworkService.startScan() : NetworkService.stopScan()
+
+    // The hotspot's password and QR code are held only while its page shows.
+    readonly property bool hotspotDetails: visible && page === "hotspot"
+    onHotspotDetailsChanged: hotspotDetails ? HotspotService.wantDetails() : HotspotService.releaseDetails()
+    Component.onDestruction: if (hotspotDetails) HotspotService.releaseDetails()
+
     color: "transparent"
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
@@ -78,6 +85,7 @@ PanelWindow {
         width: Config.wifi.popupWidth
         height: (popup.level === 2 ? detailPage.implicitHeight
                  : popup.level === 1 ? (popup.page === "ethernet" ? ethernetPage.implicitHeight
+                                        : popup.page === "hotspot" ? hotspotPage.implicitHeight
                                         : popup.page === "vpn" ? vpnPage.implicitHeight
                                                                : listCol.implicitHeight)
                  : hubCol.implicitHeight)
@@ -125,9 +133,18 @@ PanelWindow {
                     width: parent.width
                     glyph: "\u{F0928}"
                     name: "Wi-Fi"
-                    status: NetworkService.connected ? NetworkService.activeSsid
+                    status: HotspotService.inUse ? "Used by the hotspot"
+                          : NetworkService.connected ? NetworkService.activeSsid
                           : NetworkService.wifiEnabled ? "Not connected" : "Off"
                     onClicked: popup.openPage("wifi")
+                }
+                HubRow {
+                    width: parent.width
+                    glyph: "\u{F0003}"
+                    name: "Hotspot"
+                    enabled: HotspotService.row.enabled
+                    status: HotspotService.row.status
+                    onClicked: popup.openPage("hotspot")
                 }
                 HubRow {
                     width: parent.width
@@ -212,6 +229,16 @@ PanelWindow {
             EthernetPage {
                 id: ethernetPage
                 visible: popup.page === "ethernet"
+                popup: popup
+                width: Config.wifi.popupWidth - Config.wifi.padding * 2
+                anchors { top: parent.top; left: parent.left; topMargin: Config.wifi.padding
+                          leftMargin: Config.wifi.popupWidth + Config.wifi.padding }
+            }
+
+            // ---- level 1: Hotspot submenu ----
+            HotspotPage {
+                id: hotspotPage
+                visible: popup.page === "hotspot"
                 popup: popup
                 width: Config.wifi.popupWidth - Config.wifi.padding * 2
                 anchors { top: parent.top; left: parent.left; topMargin: Config.wifi.padding

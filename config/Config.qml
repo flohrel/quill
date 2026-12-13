@@ -137,6 +137,16 @@ Singleton {
         readonly property int nmWaitSeconds: 20                    // nmcli --wait bound
         readonly property int refreshDebounceMs: 300
     }
+    readonly property QtObject hotspot: QtObject {
+        readonly property string name: "quill-hotspot"   // SSID and NetworkManager profile name
+        readonly property int refreshDebounceMs: 300
+        readonly property int cableGraceMs: 10000       // no wired connection for this long: stop sharing
+        readonly property int qrModuleSize: 5
+        // Always dark on light, whatever the theme: some phones can't read
+        // inverted QR codes.
+        readonly property color qrLight: "#f2e5c7"
+        readonly property color qrDark: "#1d2021"
+    }
     readonly property QtObject bluetooth: QtObject {
         readonly property int popupWidth: 330
         readonly property int padding: 16

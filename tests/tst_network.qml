@@ -98,6 +98,15 @@ TestCase {
     function test_group_airplane_vpn()      { compare(Net.networkGroup(true, false, true, true), ["airplane", "ethernet", "vpn"]) }
     function test_group_airplane_off_unchanged() { compare(Net.networkGroup(false, false, false, false), ["offline"]) }
 
+    function test_group_hotspot_replaces_wifi() { compare(Net.networkGroup(true, true, false, false, true), ["ethernet", "hotspot"]) }
+    function test_group_hotspot_alone()         { compare(Net.networkGroup(false, true, false, false, true), ["hotspot"]) }
+    function test_group_hotspot_vpn()           { compare(Net.networkGroup(true, true, true, false, true), ["ethernet", "hotspot", "vpn"]) }
+
+    function test_withoutSsid() {
+        compare(Net.withoutSsid([{ name: "a" }, { name: "quill-hotspot" }], "quill-hotspot"), [{ name: "a" }])
+        compare(Net.withoutSsid([], "x"), [])
+    }
+
     function test_rowAction_second_click_collapses_password_field() {
         compare(Net.rowAction(true, false, false, true), "collapse")
     }
