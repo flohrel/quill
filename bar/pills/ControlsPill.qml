@@ -127,7 +127,7 @@ Rectangle {
                 anchors.centerIn: parent
                 spacing: 6
                 Repeater {
-                    model: Net.networkGroup(WiredService.anyConnected, NetworkService.wifiEnabled, VpnService.connected, AirplaneService.active, HotspotService.on)
+                    model: Net.networkGroup(WiredService.anyConnected, NetworkService.wifiEnabled, VpnService.connected, AirplaneService.active, HotspotService.inUse)
                     Text {
                         required property string modelData
                         text: netGroup.glyph(modelData)

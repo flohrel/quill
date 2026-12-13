@@ -21,6 +21,10 @@ Singleton {
     readonly property string phase: state.phase
     readonly property bool on: phase === "on"
     readonly property bool holdsRadio: Hot.holdsRadio(phase)
+    // Until the radio is back as it was: the bar and hub show the hotspot, not
+    // a Wi-Fi icon that appears for a moment and goes.
+    readonly property bool inUse: holdsRadio || _restoring
+    property bool _restoring: false
     readonly property string iface: NetworkService.wifiDevice ? NetworkService.wifiDevice.name : ""
     readonly property var row: Hot.hubRow(phase, iface !== "", supported)
 
@@ -33,6 +37,7 @@ Singleton {
 
     function _dispatch(ev) {
         var r = Hot.next(state, ev)
+        if (r.commands.indexOf("radioOff") >= 0) _restoring = true   // before the phase drops
         state = r.state
         r.commands.forEach(_run)
     }
@@ -57,8 +62,10 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 if (this.text.trim() !== "other" && !root.holdsRadio) NetworkService.setWifiEnabled(false)
+                root._restoring = false
             }
         }
+        onExited: root._restoring = false
     }
     Connections {
         target: NetworkService

@@ -44,7 +44,7 @@ PanelWindow {
     }
 
     // Scan while open, except while the hotspot has the radio (#8).
-    readonly property bool scanWanted: visible && !HotspotService.holdsRadio
+    readonly property bool scanWanted: visible && !HotspotService.inUse
     onScanWantedChanged: scanWanted ? NetworkService.startScan() : NetworkService.stopScan()
 
     // The hotspot's password and QR code are held only while its page shows.
@@ -133,7 +133,7 @@ PanelWindow {
                     width: parent.width
                     glyph: "\u{F0928}"
                     name: "Wi-Fi"
-                    status: HotspotService.on ? "Used by the hotspot"
+                    status: HotspotService.inUse ? "Used by the hotspot"
                           : NetworkService.connected ? NetworkService.activeSsid
                           : NetworkService.wifiEnabled ? "Not connected" : "Off"
                     onClicked: popup.openPage("wifi")
