@@ -9,6 +9,7 @@ TestCase {
     function toggle(wifiOn) { return { type: "toggle", wifiOn: wifiOn } }
     function startExit(code) { return { type: "startExit", code: code } }
     function stopExit(code) { return { type: "stopExit", code: code } }
+    readonly property var wifiOff: ({ type: "wifiOff" })
     readonly property var cableLost: ({ type: "cableLost" })
     function ap(active, other) { return { type: "ap", active: active, other: other === true } }
 
@@ -33,6 +34,9 @@ TestCase {
             { tag: "cable gone while on",         from: st("on", true),        ev: cableLost,     to: st("stopping", true),  cmds: ["stop"] },
             { tag: "cable gone while off",        from: st("off", false),      ev: cableLost,     to: st("off", false),      cmds: [] },
             { tag: "cable gone while starting",   from: st("starting", true),  ev: cableLost,     to: st("starting", true),  cmds: [] },
+            { tag: "user switches Wi-Fi off",     from: st("on", true),        ev: wifiOff,       to: st("on", false),       cmds: [] },
+            { tag: "Wi-Fi off while starting",    from: st("starting", true),  ev: wifiOff,       to: st("starting", false), cmds: [] },
+            { tag: "Wi-Fi off, hotspot off",      from: st("off", false),      ev: wifiOff,       to: st("off", false),      cmds: [] },
             { tag: "toggle while stopping",       from: st("stopping", true),  ev: toggle(true),  to: st("stopping", true),  cmds: [] },
             { tag: "stopped, radio was off",      from: st("stopping", true),  ev: stopExit(0),   to: st("off", false),      cmds: ["radioOff"] },
             { tag: "stopped, radio was on",       from: st("stopping", false), ev: stopExit(0),   to: st("off", false),      cmds: [] },

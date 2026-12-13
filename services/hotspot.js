@@ -23,6 +23,8 @@ function next(state, ev) {
                                    : _step("starting", true, ["radioOn", "start"])
         if (phase !== "stopping") return _step("stopping", restore, ["stop"])
         break
+    case "wifiOff":     // the radio went off by itself or by hand: no longer ours to restore
+        return _step(phase, false)
     case "cableLost":   // no wired connection for a while: nothing left to share
         if (phase === "on") return _step("stopping", restore, ["stop"])
         break

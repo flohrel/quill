@@ -39,7 +39,7 @@ Singleton {
     function _run(cmd) {
         switch (cmd) {
         case "radioOn":  NetworkService.setWifiEnabled(true); break
-        case "radioOff": NetworkService.setWifiEnabled(false); break
+        case "radioOff": radioOffProc.running = true; break
         case "start":    startProc.running = true; break
         case "stop":     // cancelling: stop only once the start is really over
             if (startProc.running) startProc.running = false
@@ -48,6 +48,24 @@ Singleton {
         }
     }
     function _script(args) { return ["sh", Quickshell.shellDir + "/scripts/hotspot.sh"].concat(args) }
+
+    // Put the radio back, unless the user has picked a Wi-Fi network meanwhile
+    // (e.g. while the hotspot was still starting): that must not be cut off.
+    Process {
+        id: radioOffProc
+        command: root._script(["active", Config.hotspot.name])
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (this.text.trim() !== "other" && !root.holdsRadio) NetworkService.setWifiEnabled(false)
+            }
+        }
+    }
+    Connections {
+        target: NetworkService
+        function onWifiEnabledChanged() {
+            if (!NetworkService.wifiEnabled) root._dispatch({ type: "wifiOff" })
+        }
+    }
 
     Process {
         id: startProc
