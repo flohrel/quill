@@ -6,6 +6,10 @@
 - Keybind cheatsheet overlay: every niri bind on one screen, grouped by the
   section comments of the niri config, with type-to-filter (#15).
 
+### Network
+- Wi-Fi hotspot: share the wired connection from the network hub, join by QR
+  code, with a bar icon while it runs (#8).
+
 ## v1.0 — first public release
 
 What you get in quill v1.0, a Quickshell status bar and desktop shell for
